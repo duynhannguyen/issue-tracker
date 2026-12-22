@@ -2,6 +2,7 @@ import { Box, Flex, Grid } from "@radix-ui/themes";
 import type { Metadata } from "next";
 import { cache } from "react";
 import { CustomLink } from "@/app/_components";
+import MarkIssueRead from "@/app/_notifications/MarkIssueRead";
 import { AccessError, guardPage, requireIssue } from "@/lib/access";
 import { canAssignIssue, canDeleteIssue, canEditIssue } from "@/lib/permissions";
 import prisma from "@/prisma/client";
@@ -24,6 +25,7 @@ const IssueDetailPage = async ({ params }: Props) => {
 
   return (
     <Flex direction="column" gap="4">
+      <MarkIssueRead issueId={issue.id} />
       <div>
         <CustomLink href={`/dashboard/groups/${group.id}/issues`}>
           {`← ${group.name}`}

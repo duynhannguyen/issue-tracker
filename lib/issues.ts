@@ -3,6 +3,7 @@ import type { z } from "zod";
 import type { patchIssueSchema } from "@/app/validationSchema";
 import prisma from "@/prisma/client";
 import { AccessError } from "./access";
+import { notifyInvolved } from "./notifications";
 import { canAssignIssue, canEditIssue, type Actor } from "./permissions";
 
 export type Tx = Prisma.TransactionClient;
@@ -28,7 +29,10 @@ export async function lockIssue(tx: Tx, issueId: number): Promise<Issue> {
   return issue;
 }
 
-/** Saves the fields that are different, with one history row for each. */
+/**
+ * Saves the fields that are different, with one history row for each, and
+ * notifies people about a new status or assignee.
+ */
 export function updateIssue({
   issueId,
   actor,
@@ -82,7 +86,25 @@ export function updateIssue({
         }),
       })),
     });
-    return { issue: updated, changes: history, recipients: [] };
+
+    const recipients: string[] = [];
+    for (const { id, field } of history) {
+      if (field !== "STATUS" && field !== "ASSIGNEE") continue;
+      const told = await notifyInvolved(tx, {
+        issue: updated,
+        actorId: actor.userId,
+        event: { changeId: id },
+        previousAssigneeId:
+          field === "ASSIGNEE" ? issue.assignedToUserId : null,
+      });
+      recipients.push(...told);
+    }
+    return {
+      issue: updated,
+      changes: history,
+      // A person can be told about both changes.
+      recipients: Array.from(new Set(recipients)),
+    };
   });
 }
 

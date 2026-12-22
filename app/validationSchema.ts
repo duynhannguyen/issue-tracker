@@ -1,4 +1,5 @@
 import z from "zod";
+import { MAX_ID } from "@/lib/id";
 
 const statusEnum = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
 const priorityEnum = ["HIGH", "MEDIUM", "LOW"] as const;
@@ -57,3 +58,9 @@ export const inviteMemberSchema = z.object({
 export const commentSchema = z.object({
   body: text("Comment", 10000),
 });
+
+// Strict, so that a body with both is refused instead of guessed.
+export const markReadSchema = z.union([
+  z.object({ issueId: z.number().int().positive().max(MAX_ID) }).strict(),
+  z.object({ all: z.literal(true) }).strict(),
+]);

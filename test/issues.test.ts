@@ -40,7 +40,7 @@ describe("POST /api/issue", () => {
       },
     });
 
-  it("creates an issue by the caller and one notification", async () => {
+  it("creates an issue by the caller and notifies nobody", async () => {
     signInAs(member);
     const { status, json } = await post();
     expect(status).toBe(201);
@@ -50,11 +50,7 @@ describe("POST /api/issue", () => {
       groupId: group.id,
       status: "OPEN",
     });
-    expect(
-      await prisma.issueNoti.findMany({ where: { issueId: json.issue.id } })
-    ).toMatchObject([
-      { action: "CREATE", content: "Crash on save", userId: member.id },
-    ]);
+    expect(await prisma.notification.count()).toBe(0);
   });
 
   it("stops outsiders", async () => {
@@ -143,22 +139,20 @@ describe("DELETE /api/issue/[id]", () => {
   const remove = () => call(DELETE, { params: { id: String(issue.id) } });
 
   it("lets the author delete an issue that has notifications", async () => {
-    await prisma.issueNoti.create({
+    await prisma.comment.create({
       data: {
-        action: "CREATE",
-        eventKind: "ISSUE",
-        content: issue.title,
-        priority: issue.priority,
-        status: issue.status,
-        time: issue.createdAt,
-        userId: author.id,
         issueId: issue.id,
+        authorId: member.id,
+        body: "Same here",
+        notifications: {
+          create: { recipientId: author.id, issueId: issue.id },
+        },
       },
     });
     signInAs(author);
     expect((await remove()).status).toBe(200);
     expect(await reload()).toBeNull();
-    expect(await prisma.issueNoti.count()).toBe(0);
+    expect(await prisma.notification.count()).toBe(0);
   });
 
   it("answers 404 when the issue was just deleted", async () => {

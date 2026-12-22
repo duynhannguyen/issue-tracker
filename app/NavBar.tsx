@@ -1,7 +1,6 @@
 "use client";
 
 import { Skeleton } from "@/app/_components";
-import { IssueNoti, Priority, Status } from "@prisma/client";
 import {
   Avatar,
   Box,
@@ -10,55 +9,14 @@ import {
   Flex,
   Text,
 } from "@radix-ui/themes";
-import { useQuery } from "@tanstack/react-query";
-import axios from "axios";
 import classNames from "classnames";
-import { Bell, SignalHigh, SignalLow, SignalMedium } from "lucide-react";
 import { signIn, signOut, useSession } from "next-auth/react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Toaster } from "react-hot-toast";
 import { FaBug } from "react-icons/fa6";
-import IssueNotiLayout from "./_components/IssueNotiLayout";
-import IssueNotiSkeleton from "./_components/IssueNotiSkeleton";
+import NotificationMenu from "./_notifications/NotificationMenu";
 
-type AccountNoti = {
-  eventKind: "Account";
-  action: "Create" | "Update" | "Delete" | "Change";
-  content: string;
-  time?: Date;
-};
-
-type NotificationItem = IssueNoti | AccountNoti;
-
-type StatusMap = Record<
-  Status,
-  { label: string; color: "red" | "violet" | "green" }
->;
-
-type PriorityMap = Record<
-  Priority,
-  {
-    label: string;
-    color: "red" | "violet" | "green";
-    icon: React.JSX.Element;
-  }
->;
-export const statusMap: StatusMap = {
-  OPEN: { label: "OPEN", color: "red" },
-  IN_PROGRESS: { label: "IN_PROGRESS", color: "violet" },
-  CLOSED: { label: "CLOSED", color: "green" },
-};
-
-export const priorityMap: PriorityMap = {
-  HIGH: { label: "HIGH", color: "red", icon: <SignalHigh size={24} /> },
-  MEDIUM: {
-    label: "MEDIUM",
-    color: "violet",
-    icon: <SignalMedium size={24} />,
-  },
-  LOW: { label: "LOW", color: "green", icon: <SignalLow size={24} /> },
-};
 const NavBar = () => {
   return (
     <nav className=" space-x-6 border-b mb-5 px-5 py-3 ">
@@ -78,7 +36,7 @@ const NavBar = () => {
             align={"center"}
             gap={"3"}
           >
-            <NotificationBox />
+            <NotificationMenu />
             <AuthStatus />
           </Flex>
         </Flex>
@@ -107,107 +65,6 @@ const NavLinks = () => {
         </li>
       ))}
     </ul>
-  );
-};
-
-const NotificationBox = () => {
-  const router = useRouter();
-  const { data: session } = useSession();
-  const {
-    data: notiIssue,
-    isLoading,
-    error,
-    refetch,
-  } = useQuery<NotificationItem[]>({
-    queryKey: ["issueNoti", session?.user.id],
-    queryFn: async () =>
-      await axios.get("/api/noti").then((res) => res.data),
-    staleTime: 60 * 1000,
-    enabled: !!session?.user.id,
-  });
-  const markAsRead = async (noti: IssueNoti) => {
-    if (noti.markAsRead) return;
-    try {
-      await axios.patch(`/api/noti/${noti.id}`);
-      refetch();
-    } catch {
-      // The notification stays unread, which is what the person sees.
-    }
-  };
-
-  const unreadNoti = notiIssue?.filter(
-    (noti) => noti.eventKind === "ISSUE" && noti.markAsRead === false
-  );
-
-  if (error) return null;
-  return (
-    <>
-      <DropdownMenu.Root
-        onOpenChange={(open) => {
-          if (open) {
-            refetch();
-          }
-        }}
-      >
-        <DropdownMenu.Trigger>
-          <button
-            type="button"
-            aria-label="Notifications"
-            className="relative"
-          >
-            {unreadNoti && unreadNoti.length > 0 ? (
-              <div className=" absolute -right-1 -top-2 bg-red-500 h-4 w-4 rounded-full text-[9px] font-semibold text-white leading-4 text-center ">
-                <div className="">
-                  {unreadNoti?.length >= 10 ? "9+" : unreadNoti?.length}
-                </div>
-              </div>
-            ) : null}
-            <Bell
-              size={24}
-              className="hover:text-gray-400 transition-colors ease-in-out"
-            />
-          </button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content variant="soft" className="w-96">
-          {isLoading ? (
-            <IssueNotiSkeleton />
-          ) : (
-            <>
-              {error ? (
-                <Text
-                  size={"1"}
-                  className="p-4"
-                  as="div"
-                >
-                  Something went wrong, please try again
-                </Text>
-              ) : null}
-
-              {notiIssue?.map(
-                (noti) =>
-                  noti.eventKind === "ISSUE" && (
-                    <DropdownMenu.Item
-                      key={noti.id}
-                      className="h-auto whitespace-normal p-2"
-                      color="gray"
-                      onSelect={() => {
-                        markAsRead(noti);
-                        router.push(`/issues/${noti.issueId}`);
-                      }}
-                    >
-                      <IssueNotiLayout
-                        {...noti}
-                        notiStatus={statusMap}
-                        priorityStatus={priorityMap}
-                      />
-                    </DropdownMenu.Item>
-                  )
-              )}
-            </>
-          )}
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
-    </>
   );
 };
 

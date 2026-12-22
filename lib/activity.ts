@@ -33,7 +33,8 @@ const MAX_LIMIT = 500;
 /** Never the email: everyone in the group reads this. */
 const personFields = { select: { id: true, name: true, image: true } };
 
-const nameOf = (user?: { name: string | null }) => user?.name || "Someone";
+export const nameOf = (user?: { name: string | null }) =>
+  user?.name || "Someone";
 
 const toPerson = (user: {
   id: string;

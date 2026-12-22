@@ -29,7 +29,6 @@ export default function RootLayout({
       <body className={inter.variable}>
         <AuthProvider>
           <QueryClientProvider>
-            {/* SocketProvider returns once the socket server checks access. */}
             <Theme
               accentColor="amber"
               grayColor="gray"

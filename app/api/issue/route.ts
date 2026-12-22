@@ -8,23 +8,8 @@ export const POST = apiRoute(async (req) => {
   const { groupId, ...content } = createIssueSchema.parse(await req.json());
   const { user, group } = await requireMembership(groupId);
 
-  const issue = await prisma.$transaction(async (tx) => {
-    const issue = await tx.issue.create({
-      data: { ...content, groupId: group.id, authorId: user.id },
-    });
-    await tx.issueNoti.create({
-      data: {
-        action: "CREATE",
-        eventKind: "ISSUE",
-        time: issue.createdAt,
-        content: issue.title,
-        priority: issue.priority,
-        status: issue.status,
-        userId: user.id,
-        issueId: issue.id,
-      },
-    });
-    return issue;
+  const issue = await prisma.issue.create({
+    data: { ...content, groupId: group.id, authorId: user.id },
   });
 
   return NextResponse.json({ issue }, { status: 201 });
