@@ -1,18 +1,21 @@
+import type { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { inviteMemberSchema } from "@/app/validationSchema";
 import { AccessError, apiRoute, requireMembership } from "@/lib/access";
-import { listMembers } from "@/lib/groups";
 import { sendInvitationEmail } from "@/lib/invitationEmail";
 import {
   INVITE_TTL_MS,
   inviteUrl,
   listPendingInvitations,
+  MAX_INVITES_PER_DAY,
   MAX_PENDING_INVITES,
   normalizeEmail,
   RESEND_COOLDOWN_MS,
 } from "@/lib/invitations";
 import { canManageMembers } from "@/lib/permissions";
 import prisma from "@/prisma/client";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 type Context = { params: Promise<{ groupId: string }> };
 
@@ -37,17 +40,21 @@ export const POST = apiRoute<Context>(async (req, { params }) => {
   const { email } = inviteMemberSchema.parse(await req.json());
   const now = new Date();
 
-  await checkInvite(group.id, email, now);
-
   const sent = {
     invitedById: user.id,
     expiresAt: new Date(now.getTime() + INVITE_TTL_MS),
     lastSentAt: now,
   };
-  const invitation = await prisma.invitation.upsert({
-    where: { groupId_email: { groupId: group.id, email } },
-    create: { groupId: group.id, email, ...sent },
-    update: { ...sent, status: "PENDING", respondedAt: null },
+  const invitation = await prisma.$transaction(async (tx) => {
+    // Invites from one person run one at a time, so that requests sent
+    // together can't all pass the limits below.
+    await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${user.id} FOR UPDATE`;
+    await checkLimits(tx, { groupId: group.id, inviterId: user.id, email, now });
+    return tx.invitation.upsert({
+      where: { groupId_email: { groupId: group.id, email } },
+      create: { groupId: group.id, email, ...sent },
+      update: { ...sent, status: "PENDING", respondedAt: null },
+    });
   });
 
   const url = inviteUrl(invitation.id);
@@ -68,13 +75,24 @@ export const POST = apiRoute<Context>(async (req, { params }) => {
   return NextResponse.json({ invitation, url, emailSent }, { status: 201 });
 });
 
-async function checkInvite(groupId: number, email: string, now: Date) {
-  const members = await listMembers(groupId);
+async function checkLimits(
+  tx: Prisma.TransactionClient,
+  {
+    groupId,
+    inviterId,
+    email,
+    now,
+  }: { groupId: number; inviterId: string; email: string; now: Date }
+) {
+  const members = await tx.user.findMany({
+    where: { memberships: { some: { groupId } } },
+    select: { email: true },
+  });
   if (members.some((m) => m.email && normalizeEmail(m.email) === email)) {
     throw new AccessError(409, "This person is already a member");
   }
 
-  const existing = await prisma.invitation.findUnique({
+  const existing = await tx.invitation.findUnique({
     where: { groupId_email: { groupId, email } },
   });
   if (
@@ -87,7 +105,7 @@ async function checkInvite(groupId: number, email: string, now: Date) {
     );
   }
 
-  const pending = await prisma.invitation.count({
+  const pending = await tx.invitation.count({
     where: {
       groupId,
       status: "PENDING",
@@ -99,6 +117,20 @@ async function checkInvite(groupId: number, email: string, now: Date) {
     throw new AccessError(
       409,
       `A group can have ${MAX_PENDING_INVITES} open invites. Cancel one first.`
+    );
+  }
+
+  // Counts every status: canceling an invite does not take the email back.
+  const today = await tx.invitation.count({
+    where: {
+      invitedById: inviterId,
+      lastSentAt: { gt: new Date(now.getTime() - DAY_MS) },
+    },
+  });
+  if (today >= MAX_INVITES_PER_DAY) {
+    throw new AccessError(
+      429,
+      `You can send ${MAX_INVITES_PER_DAY} invites a day. Try again tomorrow.`
     );
   }
 }

@@ -144,6 +144,37 @@ describe("inviting", () => {
     expect((await invite()).status).toBe(201);
   });
 
+  it("sends one email when the owner invites the same person twice at once", async () => {
+    // Open the connections first, so the requests really overlap.
+    await Promise.all(Array.from({ length: 5 }, () => list()));
+    const results = await Promise.all(Array.from({ length: 5 }, () => invite()));
+    expect(results.map((r) => r.status).sort()).toEqual([
+      201, 429, 429, 429, 429,
+    ]);
+    expect(sendInvitationEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops at 50 invites a day per person, even when they cancel them or use other groups", async () => {
+    const now = Date.now();
+    const otherGroup = await createGroup(ana);
+    await prisma.invitation.createMany({
+      data: Array.from({ length: 50 }, (_, i) => ({
+        groupId: i % 2 ? group.id : otherGroup.id,
+        email: `guest${i}@test.dev`,
+        invitedById: ana.id,
+        status: "CANCELED" as const,
+        expiresAt: new Date(now + DAY),
+        lastSentAt: new Date(now - DAY / 2),
+      })),
+    });
+    expect((await invite()).status).toBe(429);
+
+    await prisma.invitation.updateMany({
+      data: { lastSentAt: new Date(now - DAY - MINUTE) },
+    });
+    expect((await invite()).status).toBe(201);
+  });
+
   it("lists open and expired invites, newest first", async () => {
     const first = (await invite("one@test.dev")).json.invitation.id;
     const second = (await invite("two@test.dev")).json.invitation.id;

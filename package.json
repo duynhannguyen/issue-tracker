@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "db:up": "docker compose up -d --wait",
     "db:deploy": "node --env-file=.env.development.local node_modules/prisma/build/index.js migrate deploy",

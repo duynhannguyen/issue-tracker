@@ -5,6 +5,7 @@ import { AccessError, type CurrentUser } from "./access";
 export const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const RESEND_COOLDOWN_MS = 60 * 1000;
 export const MAX_PENDING_INVITES = 20;
+export const MAX_INVITES_PER_DAY = 50;
 
 export type InvitationView =
   | "SIGNED_OUT"
