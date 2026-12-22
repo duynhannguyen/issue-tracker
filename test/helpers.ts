@@ -1,0 +1,87 @@
+import type { Group, Issue, User } from "@prisma/client";
+import { getServerSession } from "next-auth";
+import { NextRequest } from "next/server";
+import { vi } from "vitest";
+import prisma from "@/prisma/client";
+
+export async function resetDb(): Promise<void> {
+  await prisma.$executeRawUnsafe(
+    `TRUNCATE "IssueNoti", "Issue", "Invitation", "GroupMember", "Group", "accounts", "sessions", "users" RESTART IDENTITY CASCADE`
+  );
+  signInAs(null);
+}
+
+export function createUser(name: string): Promise<User> {
+  return prisma.user.create({ data: { name, email: `${name}@test.dev` } });
+}
+
+let groupCount = 0;
+export function createGroup(
+  owner: User,
+  members: User[] = []
+): Promise<Group> {
+  return prisma.group.create({
+    data: {
+      name: `Group ${++groupCount}`,
+      creatorId: owner.id,
+      members: {
+        create: [
+          { userId: owner.id, role: "OWNER" },
+          ...members.map((member) => ({ userId: member.id })),
+        ],
+      },
+    },
+  });
+}
+
+export function createIssue({
+  group,
+  author,
+  assignee,
+  title = "Login button is broken",
+}: {
+  group: Group;
+  author: User;
+  assignee?: User;
+  title?: string;
+}): Promise<Issue> {
+  return prisma.issue.create({
+    data: {
+      title,
+      description: "Steps to reproduce",
+      groupId: group.id,
+      authorId: author.id,
+      assignedToUserId: assignee?.id,
+    },
+  });
+}
+
+export function signInAs(user: User | null): void {
+  vi.mocked(getServerSession).mockResolvedValue(
+    user && { user: { id: user.id, name: user.name, email: user.email } }
+  );
+}
+
+/** Calls a route handler the way Next does and returns its status and JSON body. */
+export async function call(
+  handler: Function,
+  {
+    params = {},
+    body,
+    rawBody,
+  }: {
+    params?: Record<string, string>;
+    body?: unknown;
+    rawBody?: string;
+  } = {}
+): Promise<{ status: number; json: any }> {
+  const payload = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
+  const request = new NextRequest("http://localhost/api/test", {
+    method: "POST",
+    body: payload,
+  });
+  const response: Response = await handler(request, {
+    params: Promise.resolve(params),
+  });
+  return { status: response.status, json: await response.json() };
+}

@@ -21,7 +21,7 @@ model Issue {
   priority         Priority    @default(MEDIUM)
   createdAt        DateTime    @default(now())
   updatedAt        DateTime    @updatedAt
-  groupId          Int         @db.SmallInt
+  groupId          Int
   belongToGroup    Group       @relation("belongToGroup", fields: [groupId], references: [id])
   assignedToUser   User?       @relation("assignedToIssuesId", fields: [assignedToUserId], references: [id])
   assignedToUserId String?     @db.VarChar(255)
@@ -37,6 +37,52 @@ model Group {
   creatorId String   @db.VarChar(255)
   creator   User     @relation("creator", fields: [creatorId], references: [id])
   Issue     Issue[]  @relation("belongToGroup")
+
+  members     GroupMember[]
+  invitations Invitation[]
+
+  @@unique([creatorId, name])
+}
+
+enum GroupRole {
+  OWNER
+  MEMBER
+}
+
+model GroupMember {
+  groupId  Int
+  group    Group     @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role     GroupRole @default(MEMBER)
+  joinedAt DateTime  @default(now())
+
+  @@id([groupId, userId])
+  @@index([userId])
+}
+
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELED
+}
+
+// One invitation per email and group. Inviting again reuses the row.
+model Invitation {
+  id          String           @id @default(uuid())
+  groupId     Int
+  group       Group            @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  email       String // lowercase, trimmed
+  invitedById String
+  invitedBy   User             @relation(fields: [invitedById], references: [id], onDelete: Cascade)
+  status      InvitationStatus @default(PENDING)
+  expiresAt   DateTime
+  lastSentAt  DateTime
+  createdAt   DateTime         @default(now())
+  respondedAt DateTime?
+
+  @@unique([groupId, email])
 }
 
 enum Status {
@@ -74,25 +120,25 @@ model IssueNoti {
   userId     String      @db.VarChar(255)
   idOfUser   User        @relation("IssueUserId", fields: [userId], references: [id])
   issueId    Int
-  idOfIssue  Issue       @relation("IssueId", fields: [issueId], references: [id])
+  idOfIssue  Issue       @relation("IssueId", fields: [issueId], references: [id], onDelete: Cascade)
   markAsRead Boolean     @default(false)
   receiver   String      @default("ALL")
 }
 
 model User {
-  id             String              @id @default(cuid())
-  name           String?
-  email          String?             @unique
-  emailVerified  DateTime?           @map("email_verified")
-  image          String?
-  accounts       Account[]
-  sessions       Session[]
-  assignedIssues Issue[]             @relation("assignedToIssuesId")
-  createdIssues  Issue[]             @relation("createdIssues")
-  notis          IssueNoti[]         @relation("IssueUserId")
-  groups         Group[]             @relation("creator")
-  sender         SenderAndReceiver[] @relation("senderId")
-  receiver       SenderAndReceiver[] @relation("receiverId")
+  id              String        @id @default(cuid())
+  name            String?
+  email           String?       @unique
+  emailVerified   DateTime?     @map("email_verified")
+  image           String?
+  accounts        Account[]
+  sessions        Session[]
+  assignedIssues  Issue[]       @relation("assignedToIssuesId")
+  createdIssues   Issue[]       @relation("createdIssues")
+  notis           IssueNoti[]   @relation("IssueUserId")
+  groups          Group[]       @relation("creator")
+  memberships     GroupMember[]
+  sentInvitations Invitation[]
 
   @@map("users")
 }
@@ -134,25 +180,4 @@ model VerificationToken {
 
   @@unique([identifier, token])
   @@map("verification_tokens")
-}
-
-enum InvitationStatus {
-  PENDING
-  APPECT
-  DECLINE
-}
-
-model InvitationToGroup {
-  id        String           @id @default(uuid())
-  status    InvitationStatus
-  createdAt DateTime         @default(now())
-  updatedAt DateTime         @updatedAt
-}
-
-model SenderAndReceiver {
-  id         String @id @default(uuid())
-  senderId   String @db.VarChar(55)
-  sender     User   @relation("senderId", fields: [senderId], references: [id])
-  receiverId String @db.VarChar(55)
-  receiver   User   @relation("receiverId", fields: [receiverId], references: [id])
 }
