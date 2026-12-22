@@ -11,7 +11,7 @@ export type PriorityMap = Record<
   {
     label: string;
     color: "red" | "violet" | "green";
-    icon: JSX.Element;
+    icon: React.JSX.Element;
   }
 >;
 

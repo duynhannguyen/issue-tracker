@@ -1,18 +1,14 @@
 import React from "react";
 import prisma from "@/prisma/client";
 import { notFound } from "next/navigation";
-import dynamic from "next/dynamic";
-import EditIssueFormSkeleton from "./loading";
+import IssueFormLoader from "@/app/issues/_components/IssueFormLoader";
 
 type EditIssuePageProps = {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 };
 
-const IssueForm = dynamic(() => import("@/app/issues/_components/IssueForm"), {
-  ssr: false,
-  loading: () => <EditIssueFormSkeleton />,
-});
-const EditIssuePage = async ({ params }: EditIssuePageProps) => {
+const EditIssuePage = async (props: EditIssuePageProps) => {
+  const params = await props.params;
   const issue = await prisma.issue.findUnique({
     where: { id: parseInt(params.id) },
   });
@@ -23,7 +19,7 @@ const EditIssuePage = async ({ params }: EditIssuePageProps) => {
   });
 
   return (
-    <IssueForm
+    <IssueFormLoader
       issue={issue}
       assignee={assignee ?? undefined}
     />

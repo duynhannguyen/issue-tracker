@@ -7,6 +7,5 @@ export const config = {
 export default withAuth({
   pages: {
     signIn: "/",
-    newUser: "/dashboard/groups",
   },
 });

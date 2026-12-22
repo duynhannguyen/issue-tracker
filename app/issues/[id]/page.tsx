@@ -10,7 +10,7 @@ import authOptions from "@/app/auth/authOptions";
 import AssignSelect from "./AssignSelect";
 import { cache } from "react";
 type Props = {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 };
 
 const fetchIssue = cache((issueId: number) =>
@@ -29,7 +29,8 @@ const fetchIssueCreator = cache((creatorId: string) =>
   })
 );
 
-const IssueDetailPage = async ({ params }: Props) => {
+const IssueDetailPage = async (props: Props) => {
+  const params = await props.params;
   if (typeof parseInt(params.id) !== "number") notFound();
 
   const session = await getServerSession(authOptions);
@@ -67,7 +68,8 @@ const IssueDetailPage = async ({ params }: Props) => {
   );
 };
 
-export async function generateMetadata({ params }: Props) {
+export async function generateMetadata(props: Props) {
+  const params = await props.params;
   const issue = await fetchIssue(parseInt(params.id));
 
   return {

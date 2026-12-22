@@ -80,15 +80,13 @@ const InvitedDialog = () => {
               gap={"2"}
               justify={"between"}
             >
-              <TextField.Root className="flex-grow ">
-                <TextField.Input
+              <TextField.Root className="flex-grow "
                   {...register("email", { required: true })}
                   placeholder="Email address"
                   title="email-member"
                   type="email"
                   required
                 />
-              </TextField.Root>
               <Button>Invite</Button>
             </Flex>
             <ErrorMessage>{errors.email?.message}</ErrorMessage>

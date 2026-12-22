@@ -7,7 +7,8 @@ import { Flex } from "@radix-ui/themes";
 import { Metadata } from "next";
 import { ErrorMessage } from "@/app/_components";
 
-const IssuesPage = async ({ searchParams }: { searchParams: IssueQuery }) => {
+const IssuesPage = async (props: { searchParams: Promise<IssueQuery> }) => {
+  const searchParams = await props.searchParams;
   const groupId = searchParams.group ? parseInt(searchParams.group) : NaN;
   if (isNaN(groupId)) {
     return (

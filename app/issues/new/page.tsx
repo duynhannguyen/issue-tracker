@@ -1,20 +1,15 @@
-import dynamic from "next/dynamic";
-import IssueFormSkeleton from "./loading";
+import IssueFormLoader from "../_components/IssueFormLoader";
 import { Metadata } from "next";
 import { ErrorMessage } from "@/app/_components";
 
-const IssueForm = dynamic(() => import("@/app/issues/_components/IssueForm"), {
-  ssr: false,
-  loading: () => <IssueFormSkeleton />,
-});
-
-const NewIssuePage = ({
-  searchParams,
-}: {
-  searchParams: {
-    [key: string]: string;
-  };
-}) => {
+const NewIssuePage = async (
+  props: {
+    searchParams: Promise<{
+      [key: string]: string;
+    }>;
+  }
+) => {
+  const searchParams = await props.searchParams;
   const groupId = searchParams.group ? parseInt(searchParams.group) : NaN;
   if (!groupId) {
     return (
@@ -35,7 +30,7 @@ const NewIssuePage = ({
       </ErrorMessage>
     );
   }
-  return <IssueForm />;
+  return <IssueFormLoader />;
 };
 
 export const metadata: Metadata = {

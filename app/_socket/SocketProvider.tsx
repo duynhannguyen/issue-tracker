@@ -11,7 +11,7 @@ import { socket } from "../helper/socket";
 import { Socket } from "socket.io-client";
 import { VscClose } from "react-icons/vsc";
 import { Button, Flex } from "@radix-ui/themes";
-import toast from "react-hot-toast";
+import toast, { type Toast } from "react-hot-toast";
 import IssueNotiLayout from "../_components/IssueNotiLayout";
 import { priorityMap, statusMap } from "../NavBar";
 import Link from "next/link";
@@ -36,7 +36,6 @@ export const useSocket = () => {
 };
 
 const SocketProvider = ({ children }: PropsWithChildren) => {
-  const [socketState, setSocketState] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
   useEffect(() => {
     socket.connect();
@@ -53,7 +52,7 @@ const SocketProvider = ({ children }: PropsWithChildren) => {
     });
     socket?.on("notify-new-issue", async (noti) => {
       toast.custom(
-        (t) => (
+        (t: Toast) => (
           <Flex
             className="bg-white p-2 shadow-md "
             align={"center"}
@@ -96,7 +95,6 @@ const SocketProvider = ({ children }: PropsWithChildren) => {
         { id: "notiItem", duration: 5000 }
       );
     });
-    setSocketState(socket);
     return () => {
       socket.disconnect();
     };
@@ -104,7 +102,7 @@ const SocketProvider = ({ children }: PropsWithChildren) => {
   return (
     <StoreSocket.Provider
       value={{
-        socketState,
+        socketState: socket,
         isConnected,
       }}
     >

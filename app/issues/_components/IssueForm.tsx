@@ -91,14 +91,11 @@ const IssueForm = ({ issue, assignee }: IssueFormProps) => {
         onSubmit={onSubmit}
         className=" space-y-3 "
       >
-        <TextField.Root>
-          {" "}
-          <TextField.Input
+        <TextField.Root
             defaultValue={issue?.title}
             placeholder="Title"
             {...register("title")}
           />
-        </TextField.Root>
         <Flex className="sm:flex-row sm:items-center sm:space-y-0 sm:space-x-3  flex-col items-start space-y-3   ">
           <Card
             variant="surface"

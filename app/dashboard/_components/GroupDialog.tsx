@@ -72,13 +72,11 @@ const GroupDialog = () => {
               >
                 Group Name
               </Text>
-              <TextField.Root>
-                <TextField.Input
+              <TextField.Root
                   defaultValue=""
                   placeholder="Enter your full name"
                   {...register("groupName", { required: true })}
                 />
-              </TextField.Root>
             </label>
             <ErrorMessage>{errors.groupName?.message}</ErrorMessage>
             <label>
@@ -90,13 +88,11 @@ const GroupDialog = () => {
               >
                 Color
               </Text>
-              <TextField.Root>
-                <TextField.Input
-                  type="color"
-                  className="p-0"
-                  {...register("color")}
-                />
-              </TextField.Root>
+              <input
+                type="color"
+                className="block h-8 w-full cursor-pointer rounded"
+                {...register("color")}
+              />
             </label>
             <Flex
               justify={"end"}

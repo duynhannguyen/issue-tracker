@@ -17,6 +17,7 @@ import { Bell, SignalHigh, SignalLow, SignalMedium } from "lucide-react";
 import { signIn, signOut, useSession } from "next-auth/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { Suspense } from "react";
 import { Toaster } from "react-hot-toast";
 import { FaBug } from "react-icons/fa6";
 import IssueNotiLayout from "./_components/IssueNotiLayout";
@@ -42,7 +43,7 @@ type PriorityMap = Record<
   {
     label: string;
     color: "red" | "violet" | "green";
-    icon: JSX.Element;
+    icon: React.JSX.Element;
   }
 >;
 export const statusMap: StatusMap = {
@@ -79,7 +80,9 @@ const NavBar = () => {
             align={"center"}
             gap={"3"}
           >
-            <InvitedDialog />
+            <Suspense>
+              <InvitedDialog />
+            </Suspense>
             <NotificationBox />
             <AuthStatus />
           </Flex>
