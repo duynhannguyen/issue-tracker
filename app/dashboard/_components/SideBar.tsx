@@ -1,27 +1,19 @@
-import { Button, Flex } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import Link from "next/link";
-import React from "react";
 import { FaUserGroup } from "react-icons/fa6";
 
-const SideBar = () => {
-  const sideBarLinks = [{ title: "Groups", href: "/dashboard/groups" }];
-
-  return (
-    <Flex direction={"column"}>
+const SideBar = () => (
+  <Flex direction="column" asChild>
+    <nav aria-label="Dashboard">
       <Link
-        className="hover:bg-gray-200 px-2 py-1 transition-colors duration-200 rounded-lg  "
-        href={"#"}
+        className="flex items-center gap-2 rounded-lg px-2 py-1 transition-colors duration-200 hover:bg-gray-200"
+        href="/dashboard/groups"
       >
-        <Flex
-          align={"center"}
-          gap={"2"}
-        >
-          <FaUserGroup />
-          <p>Group</p>
-        </Flex>
+        <FaUserGroup aria-hidden />
+        Groups
       </Link>
-    </Flex>
-  );
-};
+    </nav>
+  </Flex>
+);
 
 export default SideBar;

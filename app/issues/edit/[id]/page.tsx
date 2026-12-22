@@ -1,29 +1,14 @@
-import React from "react";
-import prisma from "@/prisma/client";
 import { notFound } from "next/navigation";
 import IssueFormLoader from "@/app/issues/_components/IssueFormLoader";
+import prisma from "@/prisma/client";
 
-type EditIssuePageProps = {
-  params: Promise<{ id: string }>;
-};
-
-const EditIssuePage = async (props: EditIssuePageProps) => {
-  const params = await props.params;
+const EditIssuePage = async (props: { params: Promise<{ id: string }> }) => {
   const issue = await prisma.issue.findUnique({
-    where: { id: parseInt(params.id) },
+    where: { id: parseInt((await props.params).id) },
   });
-
   if (!issue) notFound();
-  const assignee = await prisma.user.findMany({
-    where: { id: issue?.assignedToUserId ?? undefined },
-  });
 
-  return (
-    <IssueFormLoader
-      issue={issue}
-      assignee={assignee ?? undefined}
-    />
-  );
+  return <IssueFormLoader groupId={issue.groupId} issue={issue} />;
 };
 
 export default EditIssuePage;

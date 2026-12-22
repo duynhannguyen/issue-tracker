@@ -1,3 +1,4 @@
+import "./base.css";
 import "@radix-ui/themes/styles.css";
 import "../theme-config.css";
 import "./globals.css";

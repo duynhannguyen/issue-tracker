@@ -1,0 +1,3 @@
+/* Loaded before Radix. Tailwind's reset clears the background of
+   [type="submit"] buttons, and would win over Radix if it came later. */
+@tailwind base;

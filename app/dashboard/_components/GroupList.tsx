@@ -16,7 +16,7 @@ const GroupList = async () => {
         >
           <Link
             className="inline-block h-full w-full"
-            href={`/issues/list?group=${group.id}`}
+            href={`/dashboard/groups/${group.id}/issues`}
           >
             {group.name}
           </Link>

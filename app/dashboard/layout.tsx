@@ -9,7 +9,7 @@ const DashBoardlayout = ({ children }: { children: ReactNode }) => {
       gap={"5"}
     >
       <SideBar />
-      <div className="col-span-3">{children}</div>
+      <div className="min-w-0 md:col-span-3">{children}</div>
     </Grid>
   );
 };

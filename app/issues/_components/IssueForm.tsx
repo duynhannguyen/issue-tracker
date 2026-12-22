@@ -1,211 +1,167 @@
 "use client";
-import { createIssueSchema, updateIssueSchema } from "@/app/validationSchema";
-import { ErrorMessage, IssueStatusBadge, Spinner } from "@/app/_components";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Issue, User } from "@prisma/client";
-import {
-  Button,
-  Callout,
-  TextField,
-  Text,
-  Flex,
-  Select,
-  Card,
-} from "@radix-ui/themes";
+import type { Issue } from "@prisma/client";
+import { Button, Callout, Flex, Select, Text, TextField } from "@radix-ui/themes";
 import axios from "axios";
 import "easymde/dist/easymde.min.css";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import toast from "react-hot-toast";
 import SimpleMDE from "react-simplemde-editor";
 import { z } from "zod";
-import { useSession } from "next-auth/react";
-type IssueFormData = z.infer<typeof newIssueSchema>;
-type updateIssueData = z.infer<typeof updateIssueSchema>;
-type IssueFormProps = {
-  issue?: Issue;
-  assignee?: User[];
-};
+import { ErrorMessage, IssueStatusBadge, Spinner } from "@/app/_components";
+import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
+import { createIssueSchema, updateIssueSchema } from "@/app/validationSchema";
+
+type IssueFormProps = { groupId: number; issue?: Issue };
 
 // The group comes from the page, not from a field.
 const newIssueSchema = createIssueSchema.omit({ groupId: true });
 
-const IssueForm = ({ issue, assignee }: IssueFormProps) => {
-  const schema = issue ? updateIssueSchema : newIssueSchema;
-  const pathName = usePathname();
-  const searchParams = useSearchParams();
-  const group = searchParams.get("group");
-  const lastSegment = pathName.split("/");
+type IssueFormData =
+  | z.infer<typeof newIssueSchema>
+  | z.infer<typeof updateIssueSchema>;
 
-  const { data: session } = useSession();
+const IssueForm = ({ groupId, issue }: IssueFormProps) => {
+  const router = useRouter();
+  const id = useId();
+  const [error, setError] = useState("");
+  const [isSubmitting, setSubmitting] = useState(false);
   const {
     register,
     control,
     handleSubmit,
     formState: { errors },
-  } = useForm<updateIssueData | IssueFormData>({
-    resolver: zodResolver(schema),
+  } = useForm<IssueFormData>({
+    resolver: zodResolver(issue ? updateIssueSchema : newIssueSchema),
     defaultValues: {
-      title: issue?.title,
-      description: issue?.description,
+      title: issue?.title ?? "",
+      description: issue?.description ?? "",
       status: issue?.status,
-      priority: issue?.priority || "MEDIUM",
+      priority: issue?.priority ?? "MEDIUM",
     },
   });
-  const router = useRouter();
-  const [error, setError] = useState("");
-  const [isSubmitting, setSubmitting] = useState(false);
 
   const onSubmit = handleSubmit(async (data) => {
+    setSubmitting(true);
+    setError("");
     try {
-      setSubmitting(true);
-      if (issue)
+      if (issue) {
         await axios.patch(`/api/issue/${issue.id}`, data);
-      else {
-        await axios.post("/api/issue", { ...data, groupId: Number(group) });
+        toast.success("Issue updated");
+        router.push(`/issues/${issue.id}`);
+      } else {
+        await axios.post("/api/issue", { ...data, groupId });
+        toast.success("Issue created");
+        router.push(`/dashboard/groups/${groupId}/issues`);
       }
-      router.push("/issues/list");
+      router.refresh();
     } catch (error) {
       setSubmitting(false);
-      setError("An unexpected error occurred. ");
+      setError(apiErrorMessage(error));
     }
   });
 
-  const isAssignee = assignee?.filter(
-    (user) => user.id === issue?.assignedToUserId
-  );
-
   return (
-    <div className="max-w-lg ">
+    <form onSubmit={onSubmit} className="max-w-xl space-y-4">
       {error && (
-        <Callout.Root
-          className="mb-5"
-          color="red"
-        >
+        <Callout.Root color="red" role="alert">
           <Callout.Text>{error}</Callout.Text>
         </Callout.Root>
       )}
 
-      <form
-        onSubmit={onSubmit}
-        className=" space-y-3 "
-      >
-        <TextField.Root
-            defaultValue={issue?.title}
-            placeholder="Title"
-            {...register("title")}
-          />
-        <Flex className="sm:flex-row sm:items-center sm:space-y-0 sm:space-x-3  flex-col items-start space-y-3   ">
-          <Card
-            variant="surface"
-            className="w-fit"
-          >
-            <Flex
-              align={"center"}
-              gap={"2"}
-            >
-              <Text>Priority:</Text>
-              <Controller
-                name="priority"
-                control={control}
-                render={({ field: { onChange, name, ref, onBlur } }) => (
-                  <Select.Root
-                    name={name}
-                    onValueChange={onChange}
-                    size="2"
-                    defaultValue={issue?.priority || "MEDIUM"}
-                    disabled={
-                      !lastSegment.includes("new") &&
-                      (issue?.status === "CLOSED" ||
-                        (issue?.authorId !== session?.user.id && !isAssignee))
-                    }
-                  >
-                    <Select.Trigger />
-                    <Select.Content>
-                      <Select.Item value="HIGH">
-                        <IssueStatusBadge priority="HIGH" />
-                      </Select.Item>
-                      <Select.Item value="MEDIUM">
-                        {" "}
-                        <IssueStatusBadge priority="MEDIUM" />
-                      </Select.Item>
-                      <Select.Item value="LOW">
-                        <IssueStatusBadge priority="LOW" />
-                      </Select.Item>
-                    </Select.Content>
-                  </Select.Root>
-                )}
-              />
-            </Flex>
-          </Card>
-          {issue && (
-            <Card
-              variant="surface"
-              className="w-fit"
-            >
-              <Flex
-                align={"center"}
-                gap={"2"}
-              >
-                <Text size={"3"}>Status:</Text>
-                <Controller
-                  name="status"
-                  control={control}
-                  render={({ field: { onChange, name, ref, onBlur } }) => (
-                    <Select.Root
-                      name={name}
-                      onValueChange={onChange}
-                      size="2"
-                      defaultValue={issue.status}
-                      disabled={
-                        issue?.authorId !== session?.user.id && !isAssignee
-                      }
-                    >
-                      <Select.Trigger />
-                      <Select.Content>
-                        <Select.Item value="OPEN">
-                          <IssueStatusBadge status="OPEN" />
-                        </Select.Item>
-                        <Select.Item value="IN_PROGRESS">
-                          {" "}
-                          <IssueStatusBadge status="IN_PROGRESS" />
-                        </Select.Item>
-                        <Select.Item value="CLOSED">
-                          {" "}
-                          <IssueStatusBadge status="CLOSED" />
-                        </Select.Item>
-                      </Select.Content>
-                    </Select.Root>
-                  )}
-                />
-              </Flex>
-            </Card>
-          )}
-        </Flex>
-
+      <div>
+        <Label htmlFor={`${id}-title`}>Title</Label>
+        <TextField.Root id={`${id}-title`} {...register("title")} />
         <ErrorMessage>{errors.title?.message}</ErrorMessage>
+      </div>
+
+      <Flex gap="4" wrap="wrap">
+        <div>
+          <Label htmlFor={`${id}-priority`}>Priority</Label>
+          <Controller
+            name="priority"
+            control={control}
+            render={({ field }) => (
+              <Select.Root
+                name={field.name}
+                value={field.value}
+                onValueChange={field.onChange}
+                disabled={issue?.status === "CLOSED"}
+              >
+                <Select.Trigger id={`${id}-priority`} />
+                <Select.Content>
+                  {(["HIGH", "MEDIUM", "LOW"] as const).map((priority) => (
+                    <Select.Item key={priority} value={priority}>
+                      <IssueStatusBadge priority={priority} />
+                    </Select.Item>
+                  ))}
+                </Select.Content>
+              </Select.Root>
+            )}
+          />
+        </div>
+        {issue && (
+          <div>
+            <Label htmlFor={`${id}-status`}>Status</Label>
+            <Controller
+              name="status"
+              control={control}
+              render={({ field }) => (
+                <Select.Root
+                  name={field.name}
+                  value={field.value}
+                  onValueChange={field.onChange}
+                >
+                  <Select.Trigger id={`${id}-status`} />
+                  <Select.Content>
+                    {(["OPEN", "IN_PROGRESS", "CLOSED"] as const).map(
+                      (status) => (
+                        <Select.Item key={status} value={status}>
+                          <IssueStatusBadge status={status} />
+                        </Select.Item>
+                      )
+                    )}
+                  </Select.Content>
+                </Select.Root>
+              )}
+            />
+          </div>
+        )}
+      </Flex>
+
+      <div>
+        <Label id={`${id}-description`}>Description</Label>
         <Controller
           name="description"
           control={control}
-          render={({ field }) => (
+          render={({ field: { value, onChange, onBlur } }) => (
             <SimpleMDE
-              placeholder="Description"
-              {...field}
+              value={value}
+              onChange={onChange}
+              onBlur={onBlur}
+              getCodemirrorInstance={(editor) =>
+                editor
+                  .getInputField()
+                  .setAttribute("aria-labelledby", `${id}-description`)
+              }
             />
           )}
         />
         <ErrorMessage>{errors.description?.message}</ErrorMessage>
-        <Button
-          type="submit"
-          disabled={isSubmitting}
-        >
-          {" "}
-          {issue ? "Update Issue" : "Submit New Issue"}{" "}
-          {isSubmitting && <Spinner />}
-        </Button>
-      </form>
-    </div>
+      </div>
+
+      <Button type="submit" disabled={isSubmitting}>
+        {issue ? "Save changes" : "Create issue"}
+        {isSubmitting && <Spinner />}
+      </Button>
+    </form>
   );
 };
+
+const Label = (props: { id?: string; htmlFor?: string; children: string }) => (
+  <Text as="label" size="2" weight="bold" mb="1" className="block" {...props} />
+);
 
 export default IssueForm;

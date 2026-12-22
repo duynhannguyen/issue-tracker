@@ -6,6 +6,7 @@ import { cache } from "react";
 import { ZodError } from "zod";
 import authOptions from "@/app/auth/authOptions";
 import prisma from "@/prisma/client";
+import { parseId } from "./id";
 import type { Actor } from "./permissions";
 
 export type CurrentUser = Pick<User, "id" | "name" | "email" | "image">;
@@ -19,13 +20,7 @@ export class AccessError extends Error {
   }
 }
 
-const MAX_ID = 2147483647; // Postgres INTEGER
-
-export function parseId(value: string): number | null {
-  if (!/^\d+$/.test(value)) return null;
-  const id = Number(value);
-  return id >= 1 && id <= MAX_ID ? id : null;
-}
+export { parseId };
 
 /** Reads the user from the database, so a cookie can't outlive its account. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {

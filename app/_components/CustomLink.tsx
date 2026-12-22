@@ -1,21 +1,15 @@
-import NextLink from "next/link";
 import { Link as RadixLink } from "@radix-ui/themes";
+import NextLink from "next/link";
 
 type CustomLinkProps = {
   href: string;
   children: string;
 };
 
-const CustomLink = ({ href, children }: CustomLinkProps) => {
-  return (
-    <NextLink
-      href={href}
-      legacyBehavior
-      passHref
-    >
-      <RadixLink>{children}</RadixLink>
-    </NextLink>
-  );
-};
+const CustomLink = ({ href, children }: CustomLinkProps) => (
+  <RadixLink asChild>
+    <NextLink href={href}>{children}</NextLink>
+  </RadixLink>
+);
 
 export default CustomLink;
