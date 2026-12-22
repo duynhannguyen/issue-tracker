@@ -54,18 +54,18 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
   const activity = data ?? lastData;
 
   // New activity can push a comment past `limit`, and the group owner can delete
-  // it. While its edit box is open it stays, so that the text is not lost. It has
-  // to be in the same array as the items, or React would mount it again.
+  // it. While its edit box is open it stays in its place, so that the text is not
+  // lost. It has to be in the same array as the items, or React would mount it
+  // again.
   const listed = activity?.items ?? [];
-  const kept = editing
-    .filter(
-      (comment) =>
-        !listed.some(
-          (item) => item.type === "comment" && item.id === comment.id
-        )
-    )
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const items = [...kept, ...listed];
+  const kept = editing.filter(
+    (comment) =>
+      !listed.some((item) => item.type === "comment" && item.id === comment.id)
+  );
+  // The sort is stable, so items with equal times keep the API's order.
+  const items = [...kept, ...listed].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt)
+  );
 
   const stopEditing = (id: number) =>
     setEditing((current) => current.filter((comment) => comment.id !== id));
