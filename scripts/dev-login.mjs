@@ -6,7 +6,8 @@ import jwt from "next-auth/jwt";
 const NAMES = ["ana", "ben", "cat"];
 const name = process.argv[2];
 
-if (new URL(process.env.DATABASE_URL).hostname !== "localhost") {
+const host = new URL(process.env.DATABASE_URL).hostname;
+if (!["127.0.0.1", "localhost"].includes(host)) {
   console.error("Refusing to run: DATABASE_URL is not a local database.");
   process.exit(1);
 }

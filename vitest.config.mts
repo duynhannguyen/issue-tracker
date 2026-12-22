@@ -13,6 +13,10 @@ export default defineConfig({
     fileParallelism: false,
     globalSetup: "./test/globalSetup.ts",
     setupFiles: ["./test/setup.ts"],
-    env: { DATABASE_URL: url, DIRECT_URL: url },
+    env: {
+      DATABASE_URL: url,
+      DIRECT_URL: url,
+      NEXT_PUBLIC_URL: "http://localhost:3000",
+    },
   },
 });
