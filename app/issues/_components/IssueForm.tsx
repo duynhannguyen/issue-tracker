@@ -30,14 +30,20 @@ type EditorOptions = Options & {
   parent: { markdown: (text: string) => string };
 };
 
+// Links open in a new tab, so that a click doesn't lose unsaved text. The author
+// must not choose the target, or give the new page access to this one.
+DOMPurify.addHook("afterSanitizeAttributes", (node) => {
+  if (node.tagName !== "A") return;
+  node.setAttribute("target", "_blank");
+  node.setAttribute("rel", "noopener noreferrer");
+});
+
 // Outside the component: a new object would rebuild the editor on every render.
 const editorOptions: Options = {
   // Another member may have written this text, and the preview shows its HTML.
   // EasyMDE edits the HTML after its own `sanitizerFunction`, so clean it last.
   previewRender(this: EditorOptions, text: string) {
-    return DOMPurify.sanitize(this.parent.markdown(text), {
-      ADD_ATTR: ["target"],
-    });
+    return DOMPurify.sanitize(this.parent.markdown(text));
   },
 };
 

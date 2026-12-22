@@ -150,7 +150,11 @@ const NotificationBox = () => {
         }}
       >
         <DropdownMenu.Trigger>
-          <div className="relative transition-all ease-in-out ">
+          <button
+            type="button"
+            aria-label="Notifications"
+            className="relative"
+          >
             {unreadNoti && unreadNoti.length > 0 ? (
               <div className=" absolute -right-1 -top-2 bg-red-500 h-4 w-4 rounded-full text-[9px] font-semibold text-white leading-4 text-center ">
                 <div className="">
@@ -160,11 +164,11 @@ const NotificationBox = () => {
             ) : null}
             <Bell
               size={24}
-              className="cursor-pointer hover:text-gray-400 transition-colors ease-in-out  "
+              className="hover:text-gray-400 transition-colors ease-in-out"
             />
-          </div>
+          </button>
         </DropdownMenu.Trigger>
-        <DropdownMenu.Content className="w-96 ">
+        <DropdownMenu.Content variant="soft" className="w-96">
           {isLoading ? (
             <IssueNotiSkeleton />
           ) : (
@@ -179,40 +183,26 @@ const NotificationBox = () => {
                 </Text>
               ) : null}
 
-              {notiIssue?.map((noti, index) => (
-                <div key={index}>
-                  <Text
-                    size={"2"}
-                    as="div"
-                    className="p-2 hover:bg-gray-100 transition-all 0.5s ease-in-out text-pretty	"
-                  >
-                    {noti.eventKind === "ISSUE" && (
-                      <div
-                        onClick={() => {
-                          markAsRead(noti);
-                          router.push(`/issues/${noti.issueId}`);
-                        }}
-                      >
-                        <IssueNotiLayout
-                          receiver={noti.receiver}
-                          action={noti.action}
-                          content={noti.content}
-                          eventKind={noti.eventKind}
-                          status={noti.status}
-                          priority={noti.priority}
-                          time={noti.time}
-                          notiStatus={statusMap}
-                          priorityStatus={priorityMap}
-                          issueId={noti.issueId}
-                          markAsRead={noti.markAsRead}
-                          id={noti.id}
-                          userId={noti.userId}
-                        />
-                      </div>
-                    )}
-                  </Text>
-                </div>
-              ))}
+              {notiIssue?.map(
+                (noti) =>
+                  noti.eventKind === "ISSUE" && (
+                    <DropdownMenu.Item
+                      key={noti.id}
+                      className="h-auto whitespace-normal p-2"
+                      color="gray"
+                      onSelect={() => {
+                        markAsRead(noti);
+                        router.push(`/issues/${noti.issueId}`);
+                      }}
+                    >
+                      <IssueNotiLayout
+                        {...noti}
+                        notiStatus={statusMap}
+                        priorityStatus={priorityMap}
+                      />
+                    </DropdownMenu.Item>
+                  )
+              )}
             </>
           )}
         </DropdownMenu.Content>

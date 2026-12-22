@@ -2,7 +2,7 @@
 import { Button } from "@radix-ui/themes";
 import axios, { isAxiosError } from "axios";
 import { useRouter } from "next/navigation";
-import { signIn } from "next-auth/react";
+import { signIn, signOut } from "next-auth/react";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
@@ -13,20 +13,28 @@ export const SignInButton = ({
 }: {
   invitationId: string;
   label: string;
-}) => (
-  <Button
-    onClick={() =>
-      signIn(
-        "google",
-        { callbackUrl: `/invite/${invitationId}` },
-        // Let people pick the account that received the invite.
-        { prompt: "select_account" }
-      )
-    }
-  >
-    {label}
-  </Button>
-);
+}) => {
+  const [isRunning, setIsRunning] = useState(false);
+
+  const signInAgain = async () => {
+    setIsRunning(true);
+    // While someone is signed in, NextAuth links the next Google account to
+    // them instead of switching. So end the current session first.
+    await signOut({ redirect: false });
+    await signIn(
+      "google",
+      { callbackUrl: `/invite/${invitationId}` },
+      // Let people pick the account that received the invite.
+      { prompt: "select_account" }
+    );
+  };
+
+  return (
+    <Button disabled={isRunning} onClick={signInAgain}>
+      {label}
+    </Button>
+  );
+};
 
 export const AnswerButtons = ({ invitationId }: { invitationId: string }) => {
   const router = useRouter();
