@@ -38,16 +38,13 @@ const IssueDetailPage = async ({ params }: Props) => {
           {`← ${group.name}`}
         </CustomLink>
       </div>
+      {/* In page order the timeline comes last, so phones show the buttons
+          first. Radix `sm` is Tailwind `md`. */}
       <Grid columns={{ initial: "1", sm: "5" }} gap="5">
-        <Box className="min-w-0 sm:col-span-4">
+        <Box className="min-w-0 md:col-span-4">
           <IssueDetails issue={issue} authorName={author?.name ?? "Unknown"} />
-          <ActivitySection
-            issueId={issue.id}
-            createdBy={createdBy}
-            createdAt={issue.createdAt.toISOString()}
-          />
         </Box>
-        <Flex direction="column" gap="4">
+        <Flex direction="column" gap="4" className="md:row-span-2">
           <AssignSelect
             issueId={issue.id}
             groupId={group.id}
@@ -59,6 +56,13 @@ const IssueDetailPage = async ({ params }: Props) => {
             <DeleteIssueButton issueId={issue.id} groupId={group.id} />
           )}
         </Flex>
+        <Box className="min-w-0 md:col-span-4">
+          <ActivitySection
+            issueId={issue.id}
+            createdBy={createdBy}
+            createdAt={issue.createdAt.toISOString()}
+          />
+        </Box>
       </Grid>
     </Flex>
   );

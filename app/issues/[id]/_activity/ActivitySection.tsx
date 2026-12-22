@@ -9,11 +9,17 @@ import axios from "axios";
 import { type ReactNode, useId, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Skeleton } from "@/app/_components";
-import type { Activity, Person } from "@/lib/activity";
+import type {
+  Activity,
+  ActivityItem as Item,
+  Person,
+} from "@/lib/activity";
 import { changeText } from "@/lib/labels";
 import ActivityItem from "./ActivityItem";
 import CommentCard from "./CommentCard";
 import CommentForm from "./CommentForm";
+
+type Comment = Extract<Item, { type: "comment" }>;
 
 type Props = {
   issueId: number;
@@ -30,6 +36,8 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [limit, setLimit] = useState(PAGE_SIZE);
+  // The comments with an open edit box.
+  const [editing, setEditing] = useState<Comment[]>([]);
   const { data, error, isPlaceholderData, refetch } = useQuery<Activity>({
     queryKey: ["activity", issueId, limit],
     queryFn: () =>
@@ -45,14 +53,37 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
   if (data && data !== lastData) setLastData(data);
   const activity = data ?? lastData;
 
+  // New activity can push a comment past `limit`, and the group owner can delete
+  // it. While its edit box is open it stays, so that the text is not lost. It has
+  // to be in the same array as the items, or React would mount it again.
+  const listed = activity?.items ?? [];
+  const kept = editing
+    .filter(
+      (comment) =>
+        !listed.some(
+          (item) => item.type === "comment" && item.id === comment.id
+        )
+    )
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const items = [...kept, ...listed];
+
+  const stopEditing = (id: number) =>
+    setEditing((current) => current.filter((comment) => comment.id !== id));
+
   const reload = () =>
     queryClient.invalidateQueries({ queryKey: ["activity", issueId] });
 
   // For buttons that disappear or get disabled while they have the focus.
   const focusHeading = () => headingRef.current?.focus();
 
+  // For a comment that leaves the list. Not scrolling keeps the reader's place.
+  const focusNear = (neighbour: HTMLElement | null) => {
+    const target = neighbour?.isConnected ? neighbour : headingRef.current;
+    target?.focus({ preventScroll: true });
+  };
+
   return (
-    <section aria-labelledby={headingId} className="mt-6 space-y-3">
+    <section aria-labelledby={headingId} className="space-y-3">
       <Flex justify="between" align="center" gap="3">
         <Heading
           as="h2"
@@ -117,13 +148,20 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
                 date={createdAt}
               />
             )}
-            {activity.items.map((item) =>
+            {items.map((item) =>
               item.type === "comment" ? (
-                <li key={`comment-${item.id}`}>
+                <li key={`comment-${item.id}`} tabIndex={-1}>
                   <CommentCard
                     comment={item}
+                    isEditing={editing.some(({ id }) => id === item.id)}
+                    isOutsideList={kept.includes(item)}
+                    onEdit={() => {
+                      stopEditing(item.id); // never twice in the array
+                      setEditing((current) => [...current, item]);
+                    }}
+                    onStopEditing={() => stopEditing(item.id)}
                     onChanged={reload}
-                    onDeleted={focusHeading}
+                    onRemoved={focusNear}
                   />
                 </li>
               ) : (

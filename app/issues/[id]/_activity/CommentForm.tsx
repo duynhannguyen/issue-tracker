@@ -59,6 +59,8 @@ const CommentForm = ({
     <form
       onSubmit={submit}
       onKeyDown={(event) => {
+        // While an input method is composing a letter, Escape belongs to it.
+        if (event.nativeEvent.isComposing) return;
         if (event.key === "Escape" && !isSending) onCancel?.();
       }}
       className="space-y-2"

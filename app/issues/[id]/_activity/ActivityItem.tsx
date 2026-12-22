@@ -11,7 +11,7 @@ type Props = {
 
 /** One line of the timeline: who did what, and when. */
 const ActivityItem = ({ marker, name, text, date }: Props) => (
-  <li className="flex gap-2 px-3">
+  <li tabIndex={-1} className="flex gap-2 px-3">
     <span aria-hidden="true" className="flex w-6 shrink-0 justify-center">
       {marker}
     </span>
