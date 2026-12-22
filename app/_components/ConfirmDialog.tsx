@@ -12,6 +12,8 @@ type ConfirmDialogProps = {
   confirmLabel: string;
   /** Reject to keep the dialog open and show the reason. */
   onConfirm: () => Promise<void>;
+  /** The dialog gives the focus back to its trigger. Use this if that is gone. */
+  onCloseAutoFocus?: (event: Event) => void;
 };
 
 const ConfirmDialog = ({
@@ -20,6 +22,7 @@ const ConfirmDialog = ({
   description,
   confirmLabel,
   onConfirm,
+  onCloseAutoFocus,
 }: ConfirmDialogProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const [isRunning, setIsRunning] = useState(false);
@@ -48,7 +51,10 @@ const ConfirmDialog = ({
       }}
     >
       <AlertDialog.Trigger>{trigger}</AlertDialog.Trigger>
-      <AlertDialog.Content maxWidth="450px">
+      <AlertDialog.Content
+        maxWidth="450px"
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <AlertDialog.Title>{title}</AlertDialog.Title>
         <AlertDialog.Description>{description}</AlertDialog.Description>
         <div role="alert">

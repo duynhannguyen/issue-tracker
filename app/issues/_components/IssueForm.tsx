@@ -2,6 +2,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { Issue } from "@prisma/client";
 import { Button, Callout, Flex, Select, Text, TextField } from "@radix-ui/themes";
+import { useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import DOMPurify from "dompurify";
 import type { Options } from "easymde";
@@ -49,6 +50,7 @@ const editorOptions: Options = {
 
 const IssueForm = ({ groupId, issue }: IssueFormProps) => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const id = useId();
   const [error, setError] = useState("");
   const [isSubmitting, setSubmitting] = useState(false);
@@ -78,6 +80,7 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
           Object.entries(data).filter(([field]) => field in dirtyFields)
         );
         await axios.patch(`/api/issue/${issue.id}`, changes);
+        queryClient.invalidateQueries({ queryKey: ["activity", issue.id] });
         toast.success("Issue updated");
         router.push(`/issues/${issue.id}`);
       } else {

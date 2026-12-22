@@ -1,9 +1,9 @@
 "use client";
 import { Select, Text } from "@radix-ui/themes";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useOptimistic, useTransition } from "react";
 import toast from "react-hot-toast";
 import { Skeleton } from "@/app/_components";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
@@ -25,9 +25,11 @@ const AssignSelect = ({
   disabled,
 }: AssignSelectProps) => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const labelId = useId();
-  const [assignee, setAssignee] = useState(assignedToUserId);
-  const [isSaving, setIsSaving] = useState(false);
+  const [isSaving, startSaving] = useTransition();
+  // The chosen person while saving, then whatever the server says again.
+  const [assignee, setAssignee] = useOptimistic(assignedToUserId);
   const {
     data: members,
     error,
@@ -40,20 +42,21 @@ const AssignSelect = ({
         .then((res) => res.data.members),
   });
 
-  const assign = async (value: string) => {
-    const userId = value === NOBODY ? null : value;
-    setIsSaving(true);
-    try {
-      await axios.patch(`/api/issue/${issueId}`, { assignedToUserId: userId });
+  const assign = (value: string) =>
+    startSaving(async () => {
+      const userId = value === NOBODY ? null : value;
       setAssignee(userId);
-      toast.success("Assignee updated");
-      router.refresh();
-    } catch (error) {
-      toast.error(apiErrorMessage(error));
-    } finally {
-      setIsSaving(false);
-    }
-  };
+      try {
+        await axios.patch(`/api/issue/${issueId}`, {
+          assignedToUserId: userId,
+        });
+        toast.success("Assignee updated");
+        router.refresh();
+        queryClient.invalidateQueries({ queryKey: ["activity", issueId] });
+      } catch (error) {
+        toast.error(apiErrorMessage(error));
+      }
+    });
 
   return (
     <div>

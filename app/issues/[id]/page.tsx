@@ -4,8 +4,10 @@ import { cache } from "react";
 import { CustomLink } from "@/app/_components";
 import MarkIssueRead from "@/app/_notifications/MarkIssueRead";
 import { AccessError, guardPage, requireIssue } from "@/lib/access";
+import { nameOf } from "@/lib/activity";
 import { canAssignIssue, canDeleteIssue, canEditIssue } from "@/lib/permissions";
 import prisma from "@/prisma/client";
+import ActivitySection from "./_activity/ActivitySection";
 import AssignSelect from "./AssignSelect";
 import DeleteIssueButton from "./DeleteIssueButton";
 import EditIssueButton from "./EditIssueButton";
@@ -20,8 +22,13 @@ const IssueDetailPage = async ({ params }: Props) => {
   const { issue, group, actor } = await guardPage(getIssue((await params).id));
   const author = await prisma.user.findUnique({
     where: { id: issue.authorId },
-    select: { name: true },
+    select: { name: true, image: true },
   });
+  const createdBy = {
+    id: issue.authorId,
+    name: nameOf(author ?? undefined),
+    image: author?.image ?? null,
+  };
 
   return (
     <Flex direction="column" gap="4">
@@ -34,6 +41,11 @@ const IssueDetailPage = async ({ params }: Props) => {
       <Grid columns={{ initial: "1", sm: "5" }} gap="5">
         <Box className="min-w-0 sm:col-span-4">
           <IssueDetails issue={issue} authorName={author?.name ?? "Unknown"} />
+          <ActivitySection
+            issueId={issue.id}
+            createdBy={createdBy}
+            createdAt={issue.createdAt.toISOString()}
+          />
         </Box>
         <Flex direction="column" gap="4">
           <AssignSelect

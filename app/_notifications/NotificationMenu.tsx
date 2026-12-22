@@ -15,9 +15,8 @@ import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
-import { Skeleton } from "@/app/_components";
+import { Skeleton, TimeAgo } from "@/app/_components";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
-import { timeAgo } from "@/app/helper/timeAgo";
 import { notificationText } from "@/lib/labels";
 import type { NotificationList } from "@/lib/notifications";
 
@@ -153,7 +152,7 @@ const NotificationMenu = () => {
               {notificationText(notification)}
             </span>
             <Text size="1" color="gray" className="shrink-0">
-              {timeAgo(notification.createdAt, new Date())}
+              <TimeAgo date={notification.createdAt} />
             </Text>
           </DropdownMenu.Item>
         ))}
