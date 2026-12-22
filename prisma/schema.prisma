@@ -85,6 +85,16 @@ model Invitation {
   @@unique([groupId, email])
 }
 
+// One row per invite email, so that resends count toward the daily limit.
+model InvitationSend {
+  id        Int      @id @default(autoincrement())
+  inviterId String
+  inviter   User     @relation(fields: [inviterId], references: [id], onDelete: Cascade)
+  sentAt    DateTime @default(now())
+
+  @@index([inviterId, sentAt])
+}
+
 enum Status {
   OPEN
   IN_PROGRESS
@@ -126,19 +136,20 @@ model IssueNoti {
 }
 
 model User {
-  id              String        @id @default(cuid())
+  id              String           @id @default(cuid())
   name            String?
-  email           String?       @unique
-  emailVerified   DateTime?     @map("email_verified")
+  email           String?          @unique
+  emailVerified   DateTime?        @map("email_verified")
   image           String?
   accounts        Account[]
   sessions        Session[]
-  assignedIssues  Issue[]       @relation("assignedToIssuesId")
-  createdIssues   Issue[]       @relation("createdIssues")
-  notis           IssueNoti[]   @relation("IssueUserId")
-  groups          Group[]       @relation("creator")
+  assignedIssues  Issue[]          @relation("assignedToIssuesId")
+  createdIssues   Issue[]          @relation("createdIssues")
+  notis           IssueNoti[]      @relation("IssueUserId")
+  groups          Group[]          @relation("creator")
   memberships     GroupMember[]
   sentInvitations Invitation[]
+  invitationSends InvitationSend[]
 
   @@map("users")
 }

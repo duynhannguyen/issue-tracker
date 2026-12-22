@@ -7,9 +7,13 @@ export function resolveTestDatabase(
   if (!url) {
     throw new Error("Set TEST_DATABASE_URL in .env.test.local to run tests.");
   }
-  // Tests truncate every table, so they must never touch the app's data.
-  if (url === env.DATABASE_URL) {
-    throw new Error("TEST_DATABASE_URL is the same as DATABASE_URL.");
+  // Tests delete every row, so they must never reach real data.
+  const { hostname, pathname } = new URL(url);
+  const isLocal = ["127.0.0.1", "localhost"].includes(hostname);
+  if (!isLocal || !pathname.endsWith("_test")) {
+    throw new Error(
+      'TEST_DATABASE_URL must be a local database whose name ends in "_test".'
+    );
   }
   return url;
 }

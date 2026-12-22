@@ -154,25 +154,31 @@ describe("inviting", () => {
     expect(sendInvitationEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("stops at 50 invites a day per person, even when they cancel them or use other groups", async () => {
-    const now = Date.now();
-    const otherGroup = await createGroup(ana);
-    await prisma.invitation.createMany({
-      data: Array.from({ length: 50 }, (_, i) => ({
-        groupId: i % 2 ? group.id : otherGroup.id,
-        email: `guest${i}@test.dev`,
-        invitedById: ana.id,
-        status: "CANCELED" as const,
-        expiresAt: new Date(now + DAY),
-        lastSentAt: new Date(now - DAY / 2),
-      })),
+  it("sends at most 50 emails a day per person, across groups and resends", async () => {
+    const groups = [group, await createGroup(ana), await createGroup(ana)];
+    const inviteTo = async (target: Group) => {
+      // Pretend the last invite is old, so only the daily limit can stop this.
+      await prisma.invitation.updateMany({
+        data: { lastSentAt: new Date(Date.now() - 2 * MINUTE) },
+      });
+      return call(POST, {
+        params: { groupId: String(target.id) },
+        body: { email: "hoa@test.dev" },
+      });
+    };
+    for (let i = 0; i < 50; i++) {
+      expect((await inviteTo(groups[i % 3])).status).toBe(201);
+    }
+    expect(await inviteTo(group)).toEqual({
+      status: 429,
+      json: { error: "You can send 50 invites a day. Try again tomorrow." },
     });
-    expect((await invite()).status).toBe(429);
+    expect(sendInvitationEmail).toHaveBeenCalledTimes(50);
 
-    await prisma.invitation.updateMany({
-      data: { lastSentAt: new Date(now - DAY - MINUTE) },
+    await prisma.invitationSend.updateMany({
+      data: { sentAt: new Date(Date.now() - DAY - MINUTE) },
     });
-    expect((await invite()).status).toBe(201);
+    expect((await inviteTo(group)).status).toBe(201);
   });
 
   it("lists open and expired invites, newest first", async () => {
@@ -260,6 +266,17 @@ describe("accepting", () => {
     expect((await accept(id)).status).toBe(200);
     expect(await membership(hoa)).toHaveLength(1);
   });
+});
+
+it("removing a member also closes an invite that was sent again while they joined", async () => {
+  const { id } = (await invite()).json.invitation;
+  signInAs(hoa);
+  await accept(id);
+  await prisma.invitation.update({ where: { id }, data: { status: "PENDING" } });
+
+  await removeMember(group.id, hoa.id);
+  expect((await accept(id)).status).toBe(410);
+  expect(await membership(hoa)).toHaveLength(0);
 });
 
 it("declining closes the invite, for the invited person only", async () => {

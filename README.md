@@ -58,8 +58,8 @@ npm run typecheck
 npm run lint
 ```
 
-The tests delete all rows in that database. They refuse to run when it is the
-same as `DATABASE_URL`.
+The tests delete all rows in that database. They only run against a local
+database whose name ends in `_test`.
 
 ## Who can do what
 

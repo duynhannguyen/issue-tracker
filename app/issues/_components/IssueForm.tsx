@@ -56,7 +56,7 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
     register,
     control,
     handleSubmit,
-    formState: { errors },
+    formState: { errors, dirtyFields },
   } = useForm<IssueFormData>({
     resolver: zodResolver(issue ? updateIssueSchema : newIssueSchema),
     defaultValues: {
@@ -72,7 +72,12 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
     setError("");
     try {
       if (issue) {
-        await axios.patch(`/api/issue/${issue.id}`, data);
+        // Send only what this person changed, so that saving a new title
+        // doesn't undo a status that someone else set in the meantime.
+        const changes = Object.fromEntries(
+          Object.entries(data).filter(([field]) => field in dirtyFields)
+        );
+        await axios.patch(`/api/issue/${issue.id}`, changes);
         toast.success("Issue updated");
         router.push(`/issues/${issue.id}`);
       } else {

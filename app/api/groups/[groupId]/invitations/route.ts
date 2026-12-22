@@ -50,6 +50,9 @@ export const POST = apiRoute<Context>(async (req, { params }) => {
     // together can't all pass the limits below.
     await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${user.id} FOR UPDATE`;
     await checkLimits(tx, { groupId: group.id, inviterId: user.id, email, now });
+    await tx.invitationSend.create({
+      data: { inviterId: user.id, sentAt: now },
+    });
     return tx.invitation.upsert({
       where: { groupId_email: { groupId: group.id, email } },
       create: { groupId: group.id, email, ...sent },
@@ -120,11 +123,10 @@ async function checkLimits(
     );
   }
 
-  // Counts every status: canceling an invite does not take the email back.
-  const today = await tx.invitation.count({
+  const today = await tx.invitationSend.count({
     where: {
-      invitedById: inviterId,
-      lastSentAt: { gt: new Date(now.getTime() - DAY_MS) },
+      inviterId,
+      sentAt: { gt: new Date(now.getTime() - DAY_MS) },
     },
   });
   if (today >= MAX_INVITES_PER_DAY) {

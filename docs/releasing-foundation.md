@@ -8,19 +8,20 @@ Làm theo đúng thứ tự. Code mới cần các bảng mới, nên database �
 
 1. Sao chép `.env` ra ngoài repo. Khi bạn chuyển nhánh hoặc merge, git có thể xoá hoặc ghi đè file này.
 2. Trên nhánh `feat/foundation`, chạy `git rm --cached .env`, rồi commit. File vẫn ở trên máy.
-3. Tạo giá trị mới:
-   - Neon: đổi mật khẩu database, rồi cập nhật `DATABASE_URL` và `DIRECT_URL`.
-   - Google Cloud Console: tạo client secret mới, xoá cái cũ. Kiểm tra redirect URI là `https://<tên miền>/api/auth/callback/google`.
+3. Tạo giá trị mới. Site đang chạy sẽ lỗi từ lúc bạn đổi mật khẩu database tới lúc deploy lại ở bước 5, nên hãy làm liền một mạch.
+   - Google Cloud Console: tạo client secret mới, **chưa** xoá cái cũ. Kiểm tra redirect URI là `https://<tên miền>/api/auth/callback/google`.
    - Google App Password: tạo mật khẩu mới cho `SMTP_PASSWORD`, xoá cái cũ.
    - `NEXTAUTH_SECRET`: chạy `openssl rand -base64 32`. Mọi người sẽ phải đăng nhập lại.
-4. Cập nhật Vercel. Kiểm tra Vercel có đủ mọi biến trong `.env.example`.
-5. Ở Vercel, `NEXTAUTH_URL` và `NEXT_PUBLIC_URL` phải là địa chỉ production, không có dấu `/` ở cuối. Link mời dùng `NEXT_PUBLIC_URL`.
+   - Neon: đổi mật khẩu database, rồi cập nhật `DATABASE_URL` và `DIRECT_URL`.
+4. Cập nhật Vercel và file `.env` trên máy. Kiểm tra Vercel có đủ mọi biến trong `.env.example`. Ở Vercel, `NEXTAUTH_URL` và `NEXT_PUBLIC_URL` phải là địa chỉ production, không có dấu `/` ở cuối. Link mời dùng `NEXT_PUBLIC_URL`.
+5. Deploy lại bản `main` hiện tại trên Vercel. Vercel chỉ dùng biến mới cho bản deploy mới. Mở site và thử đăng nhập.
+6. Đăng nhập được rồi thì xoá client secret cũ của Google.
 
 ## 2. Thử trên bản sao database
 
 1. Trong Neon, tạo một branch từ database production. Đây cũng là bản sao lưu.
 2. Trong một terminal riêng, đặt `DATABASE_URL` và `DIRECT_URL` thành địa chỉ của branch đó.
-3. Chạy `npx prisma migrate status`. Chỉ được còn hai migration chưa chạy: `foundation` và `backfill_group_members`. Nếu thấy lỗi khác, dừng lại.
+3. Chạy `npx prisma migrate status`. Chỉ được còn ba migration chưa chạy: `foundation`, `backfill_group_members` và `invitation_sends`. Nếu thấy lỗi khác, dừng lại.
 4. Tìm tên group bị trùng. Kết quả phải trống. Nếu không, hãy đổi tên trước, vì migration sẽ dừng ở đó.
 
    ```sql
@@ -41,7 +42,17 @@ Làm theo đúng thứ tự. Code mới cần các bảng mới, nên database �
    ORDER BY 1, 2;
    ```
 
-   Nếu có người không nên vào group, hãy xoá họ ở trang Members sau khi phát hành.
+   Trang Members chỉ cho chủ của từng group xoá thành viên. Để xoá một người khỏi group của người khác, chạy hai câu lệnh này sau khi phát hành. Thay id group và email:
+
+   ```sql
+   UPDATE "Issue" SET "assignedToUserId" = NULL
+   WHERE "groupId" = 1
+     AND "assignedToUserId" = (SELECT "id" FROM "users" WHERE "email" = 'ai-do@gmail.com');
+
+   DELETE FROM "GroupMember"
+   WHERE "groupId" = 1 AND "role" = 'MEMBER'
+     AND "userId" = (SELECT "id" FROM "users" WHERE "email" = 'ai-do@gmail.com');
+   ```
 
 6. Chạy `npx prisma migrate deploy`, rồi `npm run build` và `npm start` với cùng hai biến đó. Mở app và xem các group cũ.
 
@@ -49,7 +60,16 @@ Làm theo đúng thứ tự. Code mới cần các bảng mới, nên database �
 
 1. Chạy `npx prisma migrate deploy` với database production.
 2. Merge `feat/foundation` vào `main` ngay sau đó. Giữa hai bước, bản cũ vẫn chạy, nhưng group tạo trong lúc này sẽ không có thành viên.
-3. Nếu có group như vậy, chạy lại câu lệnh trong `prisma/migrations/20261222100100_backfill_group_members/migration.sql`. Chạy lại nhiều lần vẫn an toàn.
+3. Sau khi bản mới chạy, thêm chủ cho các group không có thành viên nào:
+
+   ```sql
+   INSERT INTO "GroupMember" ("groupId", "userId", "role")
+   SELECT g."id", g."creatorId", 'OWNER'
+   FROM "Group" g
+   WHERE NOT EXISTS (SELECT 1 FROM "GroupMember" m WHERE m."groupId" = g."id");
+   ```
+
+   Đừng chạy lại migration `backfill_group_members`. Nó sẽ đưa những người đã bị xoá trở lại group.
 
 ## 4. Kiểm tra
 
