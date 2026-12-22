@@ -42,8 +42,11 @@ export const updateIssueSchema = z.object({
 });
 
 export const createGroupSchema = z.object({
-  groupName: z.string().min(1, "Group name is required").max(255),
-  color: z.string().optional(),
+  groupName: z.string().trim().min(1, "Group name is required").max(255),
+  color: z
+    .string()
+    .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a hex code")
+    .optional(),
 });
 
 export const inviteMemberSchema = z.object({

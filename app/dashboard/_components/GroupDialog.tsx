@@ -6,7 +6,8 @@ import { z } from "zod";
 import { createGroupSchema } from "@/app/validationSchema";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ErrorMessage, Spinner } from "@/app/_components";
-import axios, { AxiosError } from "axios";
+import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
+import axios from "axios";
 import { useRouter } from "next/navigation";
 const GroupDialog = () => {
   const [isCreating, setIsCreating] = useState(false);
@@ -28,15 +29,14 @@ const GroupDialog = () => {
   const onSubmit = handleSubmit(async (data) => {
     try {
       setIsCreating(true);
-      const creatingGroup = await axios.post("/api/groups", data);
+      setSubmitError("");
+      await axios.post("/api/groups", data);
       router.refresh();
       setIsCreating(false);
       setIsOpen(false);
     } catch (error) {
       setIsCreating(false);
-      if (error instanceof AxiosError) {
-        setSubmitError(error?.response?.data);
-      }
+      setSubmitError(apiErrorMessage(error));
     }
   });
   return (
@@ -46,6 +46,7 @@ const GroupDialog = () => {
         onOpenChange={(open) => {
           setIsOpen(open);
           reset();
+          setSubmitError("");
         }}
       >
         <Dialog.Trigger>
@@ -74,7 +75,7 @@ const GroupDialog = () => {
               </Text>
               <TextField.Root
                   defaultValue=""
-                  placeholder="Enter your full name"
+                  placeholder="Group name"
                   {...register("groupName", { required: true })}
                 />
             </label>
@@ -105,10 +106,6 @@ const GroupDialog = () => {
                   size={"3"}
                   variant="soft"
                   type="button"
-                  onClick={() => {
-                    reset();
-                    setSubmitError("");
-                  }}
                 >
                   Cancel
                 </Button>

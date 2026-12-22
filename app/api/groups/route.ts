@@ -1,81 +1,36 @@
-import authOptions from "@/app/auth/authOptions";
+import { Prisma } from "@prisma/client";
+import { NextResponse } from "next/server";
 import { createGroupSchema } from "@/app/validationSchema";
+import { AccessError, apiRoute, requireUser } from "@/lib/access";
+import { listMyGroups } from "@/lib/groups";
 import prisma from "@/prisma/client";
-import { getServerSession } from "next-auth";
-import { revalidatePath, revalidateTag } from "next/cache";
-import { NextRequest, NextResponse } from "next/server";
 
-export async function POST(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session) {
-    return NextResponse.json(
-      {
-        message: "Please authorized",
+export const GET = apiRoute(async () => {
+  const user = await requireUser();
+  return NextResponse.json({ groups: await listMyGroups(user.id) });
+});
+
+export const POST = apiRoute(async (req) => {
+  const user = await requireUser();
+  const { groupName, color } = createGroupSchema.parse(await req.json());
+
+  try {
+    const group = await prisma.group.create({
+      data: {
+        name: groupName,
+        color,
+        creatorId: user.id,
+        members: { create: { userId: user.id, role: "OWNER" } },
       },
-      { status: 401 }
-    );
-  }
-  const body = await req.json();
-  const validation = createGroupSchema.safeParse(body);
-  console.log("validation", validation);
-  if (!validation.success) {
-    return NextResponse.json(validation.error.format(), {
-      status: 400,
     });
+    return NextResponse.json({ group }, { status: 201 });
+  } catch (error) {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    ) {
+      throw new AccessError(400, "You already have a group with this name");
+    }
+    throw error;
   }
-  console.log("validation", validation);
-  const { groupName, color } = validation.data;
-
-  const existingGroup = await prisma.group.findFirst({
-    where: {
-      name: groupName,
-    },
-  });
-  if (existingGroup) {
-    return NextResponse.json("Group already exist", {
-      status: 400,
-    });
-  }
-
-  const createGroup = await prisma.group.create({
-    data: {
-      name: groupName,
-      color,
-      creatorId: session?.user.id,
-    },
-  });
-  revalidatePath("/dashboard/groups");
-  return NextResponse.json(
-    {
-      group: createGroup,
-      message: "Create group successfully",
-    },
-    { status: 201 }
-  );
-}
-
-export async function GET(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  if (!session) {
-    return NextResponse.json(
-      {
-        message: "Please authorized",
-      },
-      { status: 401 }
-    );
-  }
-
-  const getGroup = await prisma.group.findMany({
-    where: {
-      creatorId: session?.user.id,
-    },
-  });
-
-  console.log("getGroup", getGroup);
-  return NextResponse.json(
-    {
-      getGroup,
-    },
-    { status: 200 }
-  );
-}
+});
