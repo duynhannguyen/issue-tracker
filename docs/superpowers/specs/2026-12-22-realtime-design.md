@@ -1,6 +1,6 @@
 # Thiết kế phần 2: Cộng tác realtime
 
-Ngày: 2026-12-22. Trạng thái: chờ duyệt.
+Ngày: 2026-12-22. Trạng thái: đã duyệt.
 
 Ký hiệu: **[Bạn chọn]** là điều chủ dự án đã quyết định. **[Đề xuất]** là lựa chọn của người viết, chủ dự án có thể đổi. Mọi quy tắc không có ký hiệu đều là đề xuất.
 
