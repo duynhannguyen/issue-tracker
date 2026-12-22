@@ -24,7 +24,8 @@ import type { NotificationList } from "@/lib/notifications";
 const NotificationMenu = () => {
   const router = useRouter();
   const menuRef = useRef<HTMLDivElement>(null);
-  const userId = useSession().data?.user.id;
+  const { data: session, status } = useSession();
+  const userId = session?.user.id;
   const { data, isPending, isError, errorUpdateCount, refetch } =
     useQuery<NotificationList>({
       queryKey: ["notifications", userId],
@@ -33,9 +34,9 @@ const NotificationMenu = () => {
       enabled: !!userId,
     });
 
-  const markAllRead = async () => {
+  const markRead = async (body: { issueId: number } | { all: true }) => {
     try {
-      await axios.patch("/api/noti", { all: true });
+      await axios.patch("/api/noti", body);
       await refetch();
     } catch (error) {
       toast.error(apiErrorMessage(error));
@@ -54,11 +55,14 @@ const NotificationMenu = () => {
     }
   }, [failed]);
 
-  if (!userId) return null;
+  // While the session loads, the bare bell shows instead of appearing late.
+  if (status === "unauthenticated") return null;
   const unread = data?.unreadCount ?? 0;
 
   return (
-    <DropdownMenu.Root onOpenChange={(open) => open && refetch()}>
+    <DropdownMenu.Root
+      onOpenChange={(open) => open && userId && refetch()}
+    >
       <DropdownMenu.Trigger>
         <button
           type="button"
@@ -89,7 +93,7 @@ const NotificationMenu = () => {
             disabled={unread === 0}
             onSelect={(event) => {
               event.preventDefault(); // keeps the menu open
-              markAllRead();
+              markRead({ all: true });
             }}
           >
             Mark all as read
@@ -127,7 +131,14 @@ const NotificationMenu = () => {
           <DropdownMenu.Item
             key={notification.id}
             className="h-auto items-start gap-2 whitespace-normal py-2"
-            onSelect={() => router.push(`/issues/${notification.issueId}`)}
+            onSelect={() => {
+              // On the issue's own page nothing remounts, so `MarkIssueRead`
+              // wouldn't run again.
+              if (!notification.read) {
+                markRead({ issueId: notification.issueId });
+              }
+              router.push(`/issues/${notification.issueId}`);
+            }}
           >
             {/* Read items keep the space, so that the texts stay in line. */}
             <span
