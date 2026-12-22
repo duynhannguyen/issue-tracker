@@ -1,6 +1,6 @@
 import type { Group, Issue, User } from "@prisma/client";
 import { getServerSession } from "next-auth";
-import { NextRequest } from "next/server";
+import { after, NextRequest } from "next/server";
 import { vi } from "vitest";
 import prisma from "@/prisma/client";
 
@@ -13,6 +13,7 @@ export async function resetDb(): Promise<void> {
     prisma.user.deleteMany(),
   ]);
   signInAs(null);
+  vi.mocked(after).mockClear();
 }
 
 export function createUser(name: string): Promise<User> {
@@ -90,4 +91,30 @@ export async function call(
     params: Promise.resolve(params),
   });
   return { status: response.status, json: await response.json() };
+}
+
+/** The body of one call to the socket server's `/publish`. */
+export type PublishBody = {
+  messages: { room: string; event: string; data: object }[];
+  reconnectUsers: string[];
+};
+
+/**
+ * Runs what the routes left for `after`, with `fetchImpl` in place of the
+ * socket server, and returns the bodies that were sent.
+ */
+export async function runAfter(
+  fetchImpl: typeof fetch = async () => new Response(null, { status: 204 })
+): Promise<PublishBody[]> {
+  const bodies: PublishBody[] = [];
+  const spy = vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return fetchImpl(url, init);
+  });
+  for (const [task] of vi.mocked(after).mock.calls) {
+    await (task as () => unknown)();
+  }
+  vi.mocked(after).mockClear();
+  spy.mockRestore();
+  return bodies;
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiRoute, requireUser } from "@/lib/access";
 import { inviteGone, requireInvitationFor } from "@/lib/invitations";
+import { signal } from "@/lib/realtime";
 import prisma from "@/prisma/client";
 
 type Context = { params: Promise<{ id: string }> };
@@ -11,7 +12,7 @@ export const POST = apiRoute<Context>(async (_req, { params }) => {
   const key = { groupId_userId: { groupId, userId: user.id } };
   const now = new Date();
 
-  await prisma.$transaction(async (tx) => {
+  const joined = await prisma.$transaction(async (tx) => {
     // Only one request can move the invite out of PENDING.
     const claimed = await tx.invitation.updateMany({
       where: { id, status: "PENDING", expiresAt: { gt: now } },
@@ -23,13 +24,15 @@ export const POST = apiRoute<Context>(async (_req, { params }) => {
         create: { groupId, userId: user.id },
         update: {},
       });
-      return;
+      return true;
     }
     // A second click is fine. A removed member with an old link is not.
     const { status } = await tx.invitation.findUniqueOrThrow({ where: { id } });
     const member = await tx.groupMember.findUnique({ where: key });
     if (status !== "ACCEPTED" || !member) throw inviteGone();
+    return false;
   });
+  if (joined) signal({ groupId, reconnect: [user.id] });
 
   return NextResponse.json({ groupId });
 });

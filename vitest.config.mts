@@ -17,6 +17,9 @@ export default defineConfig({
       DATABASE_URL: url,
       DIRECT_URL: url,
       NEXT_PUBLIC_URL: "http://localhost:3000",
+      // Tests fake `fetch`, so nothing is sent to this address.
+      NEXT_PUBLIC_SOCKET_URL: "http://socket.test",
+      SOCKET_SECRET: "test-socket-secret-of-32-letters",
     },
   },
 });

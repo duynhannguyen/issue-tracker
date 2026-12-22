@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AccessError, apiRoute, requireMembership } from "@/lib/access";
 import { removeMember } from "@/lib/groups";
 import { canLeaveGroup, canManageMembers } from "@/lib/permissions";
+import { signal } from "@/lib/realtime";
 import prisma from "@/prisma/client";
 
 type Context = { params: Promise<{ groupId: string; userId: string }> };
@@ -25,5 +26,6 @@ export const DELETE = apiRoute<Context>(async (_req, { params }) => {
   if (!target) throw new AccessError(404, "Not found");
 
   await removeMember(group.id, userId, user.id);
+  signal({ groupId: group.id, reconnect: [userId] });
   return NextResponse.json({});
 });

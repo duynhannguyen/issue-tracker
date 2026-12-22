@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { createGroupSchema } from "@/app/validationSchema";
 import { AccessError, apiRoute, requireUser } from "@/lib/access";
 import { listMyGroups } from "@/lib/groups";
+import { signal } from "@/lib/realtime";
 import prisma from "@/prisma/client";
 
 export const GET = apiRoute(async () => {
@@ -23,6 +24,7 @@ export const POST = apiRoute(async (req) => {
         members: { create: { userId: user.id, role: "OWNER" } },
       },
     });
+    signal({ groupId: group.id, reconnect: [user.id] });
     return NextResponse.json({ group }, { status: 201 });
   } catch (error) {
     if (
