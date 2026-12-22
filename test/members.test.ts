@@ -2,6 +2,7 @@ import type { Group, User } from "@prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DELETE } from "@/app/api/groups/[groupId]/members/[userId]/route";
 import { GET } from "@/app/api/groups/[groupId]/members/route";
+import { PATCH } from "@/app/api/issue/[id]/route";
 import prisma from "@/prisma/client";
 import {
   call,
@@ -75,6 +76,46 @@ describe("DELETE member", () => {
     signInAs(ben);
     expect((await remove(ben)).status).toBe(200);
     expect(await isMember(ben)).toBe(false);
+  });
+
+  it.each([
+    ["the owner removes them", () => cat],
+    ["they leave", () => ben],
+  ])("records the freed issues when %s", async (_, actor) => {
+    const issue = await createIssue({ group, author: cat, assignee: ben });
+    signInAs(actor());
+    expect((await remove(ben)).status).toBe(200);
+    expect(await prisma.issueChange.findMany()).toMatchObject([
+      {
+        issueId: issue.id,
+        actorId: actor().id,
+        field: "ASSIGNEE",
+        oldValue: ben.id,
+        newValue: null,
+      },
+    ]);
+  });
+
+  it("never leaves an issue assigned to someone who left", async () => {
+    signInAs(cat);
+    for (let i = 0; i < 20; i++) {
+      const issue = await createIssue({ group, author: cat });
+      const [assign, removal] = await Promise.all([
+        call(PATCH, {
+          params: { id: String(issue.id) },
+          body: { assignedToUserId: ben.id },
+        }),
+        remove(ben),
+      ]);
+      expect([200, 400]).toContain(assign.status);
+      expect(removal.status).toBe(200);
+      expect(
+        await prisma.issue.findUniqueOrThrow({ where: { id: issue.id } })
+      ).toMatchObject({ assignedToUserId: null });
+      await prisma.groupMember.create({
+        data: { groupId: group.id, userId: ben.id },
+      });
+    }
   });
 
   it("stops a member from removing someone else", async () => {

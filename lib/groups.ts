@@ -31,27 +31,46 @@ export async function listMembers(groupId: number): Promise<MemberDto[]> {
 }
 
 /**
- * Removes the member and frees the issues assigned to them in this group.
+ * Removes the member and frees the issues assigned to them in this group. The
+ * history names `actorId`, the person who removed them or left.
  * Also closes an open invite, which can exist if the owner sent it again while
  * the person was joining. Otherwise the old link would let them back in.
  */
 export async function removeMember(
   groupId: number,
-  userId: string
+  userId: string,
+  actorId: string
 ): Promise<void> {
   const { email } = await prisma.user.findUniqueOrThrow({
     where: { id: userId },
     select: { email: true },
   });
-  await prisma.$transaction([
-    prisma.invitation.updateMany({
+  // Lock order: Invitation, then GroupMember, then Issue.
+  await prisma.$transaction(async (tx) => {
+    await tx.invitation.updateMany({
       where: { groupId, email: normalizeEmail(email ?? ""), status: "PENDING" },
       data: { status: "CANCELED" },
-    }),
-    prisma.issue.updateMany({
-      where: { groupId, assignedToUserId: userId },
+    });
+    // The member goes before their issues are searched. An assignment holds
+    // this row while it runs, so it has either finished, and is undone below, or
+    // it waits for us and then sees that the person left.
+    await tx.groupMember.deleteMany({ where: { groupId, userId } });
+    const issues = await tx.$queryRaw<{ id: number }[]>`
+      SELECT "id" FROM "Issue"
+      WHERE "groupId" = ${groupId} AND "assignedToUserId" = ${userId}
+      ORDER BY "id" FOR UPDATE`;
+    const ids = issues.map((issue) => issue.id);
+    await tx.issue.updateMany({
+      where: { id: { in: ids } },
       data: { assignedToUserId: null },
-    }),
-    prisma.groupMember.deleteMany({ where: { groupId, userId } }),
-  ]);
+    });
+    await tx.issueChange.createMany({
+      data: ids.map((issueId) => ({
+        issueId,
+        actorId,
+        field: "ASSIGNEE" as const,
+        oldValue: userId,
+      })),
+    });
+  });
 }

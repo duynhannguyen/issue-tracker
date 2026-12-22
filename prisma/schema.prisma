@@ -12,20 +12,23 @@ datasource db {
 }
 
 model Issue {
-  id               Int         @id @default(autoincrement())
-  title            String      @db.VarChar(255)
-  description      String      @db.Text
-  authorId         String      @db.VarChar(255)
-  author           User        @relation("createdIssues", fields: [authorId], references: [id])
-  status           Status      @default(OPEN)
-  priority         Priority    @default(MEDIUM)
-  createdAt        DateTime    @default(now())
-  updatedAt        DateTime    @updatedAt
+  id               Int            @id @default(autoincrement())
+  title            String         @db.VarChar(255)
+  description      String         @db.Text
+  authorId         String         @db.VarChar(255)
+  author           User           @relation("createdIssues", fields: [authorId], references: [id])
+  status           Status         @default(OPEN)
+  priority         Priority       @default(MEDIUM)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
   groupId          Int
-  belongToGroup    Group       @relation("belongToGroup", fields: [groupId], references: [id])
-  assignedToUser   User?       @relation("assignedToIssuesId", fields: [assignedToUserId], references: [id])
-  assignedToUserId String?     @db.VarChar(255)
-  IssueNoti        IssueNoti[] @relation("IssueId")
+  belongToGroup    Group          @relation("belongToGroup", fields: [groupId], references: [id])
+  assignedToUser   User?          @relation("assignedToIssuesId", fields: [assignedToUserId], references: [id])
+  assignedToUserId String?        @db.VarChar(255)
+  IssueNoti        IssueNoti[]    @relation("IssueId")
+  comments         Comment[]
+  changes          IssueChange[]
+  notifications    Notification[]
 }
 
 model Group {
@@ -135,6 +138,66 @@ model IssueNoti {
   receiver   String      @default("ALL")
 }
 
+model Comment {
+  id            Int            @id @default(autoincrement())
+  issueId       Int
+  issue         Issue          @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  authorId      String
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body          String         @db.Text
+  createdAt     DateTime       @default(now())
+  editedAt      DateTime?
+  notifications Notification[]
+
+  @@index([issueId, createdAt])
+}
+
+enum IssueField {
+  TITLE
+  DESCRIPTION
+  STATUS
+  PRIORITY
+  ASSIGNEE
+}
+
+// One row per field that changed. ASSIGNEE stores user ids. DESCRIPTION stores
+// no values, because a description can be very long.
+model IssueChange {
+  id            Int            @id @default(autoincrement())
+  issueId       Int
+  issue         Issue          @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  actorId       String
+  actor         User           @relation(fields: [actorId], references: [id], onDelete: Cascade)
+  field         IssueField
+  oldValue      String?
+  newValue      String?
+  createdAt     DateTime       @default(now())
+  notifications Notification[]
+
+  @@index([issueId, createdAt])
+}
+
+// Points at one event, plus whether this person has read it. A check constraint
+// in the migration makes sure exactly one of commentId and changeId is set.
+model Notification {
+  id          Int          @id @default(autoincrement())
+  recipientId String
+  recipient   User         @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  issueId     Int
+  issue       Issue        @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  commentId   Int?
+  comment     Comment?     @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  changeId    Int?
+  change      IssueChange? @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  readAt      DateTime?
+  createdAt   DateTime     @default(now())
+
+  @@unique([recipientId, commentId])
+  @@unique([recipientId, changeId])
+  @@index([recipientId, createdAt])
+  @@index([recipientId, issueId])
+}
+
 model User {
   id              String           @id @default(cuid())
   name            String?
@@ -150,6 +213,9 @@ model User {
   memberships     GroupMember[]
   sentInvitations Invitation[]
   invitationSends InvitationSend[]
+  comments        Comment[]
+  issueChanges    IssueChange[]
+  notifications   Notification[]
 
   @@map("users")
 }

@@ -102,6 +102,14 @@ describe("PATCH /api/issue/[id]", () => {
     expect((await patch(body)).status).toBe(400);
   });
 
+  it("rejects NUL characters", async () => {
+    signInAs(author);
+    expect(await patch({ title: "a\u0000b" })).toEqual({
+      status: 400,
+      json: { error: "Text contains an invalid character" },
+    });
+  });
+
   it("lets the author assign a member, or nobody", async () => {
     signInAs(author);
     expect((await patch({ assignedToUserId: member.id })).status).toBe(200);
@@ -151,6 +159,28 @@ describe("DELETE /api/issue/[id]", () => {
     expect((await remove()).status).toBe(200);
     expect(await reload()).toBeNull();
     expect(await prisma.issueNoti.count()).toBe(0);
+  });
+
+  it("answers 404 when the issue was just deleted", async () => {
+    signInAs(author);
+    for (let i = 0; i < 20; i++) {
+      const twice = await createIssue({ group, author });
+      const params = { id: String(twice.id) };
+      const deletes = await Promise.all([
+        call(DELETE, { params }),
+        call(DELETE, { params }),
+      ]);
+      expect(deletes.map((r) => r.status).sort()).toEqual([200, 404]);
+
+      const edited = await createIssue({ group, author });
+      const id = String(edited.id);
+      const [save, removal] = await Promise.all([
+        call(PATCH, { params: { id }, body: { status: "CLOSED" } }),
+        call(DELETE, { params: { id } }),
+      ]);
+      expect([200, 404]).toContain(save.status);
+      expect(removal.status).toBe(200);
+    }
   });
 
   it("stops the assignee and outsiders", async () => {

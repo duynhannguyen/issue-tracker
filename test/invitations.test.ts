@@ -255,7 +255,7 @@ describe("accepting", () => {
 
   it("does not let a removed member back in with the old link", async () => {
     await accept(id);
-    await removeMember(group.id, hoa.id);
+    await removeMember(group.id, hoa.id, ana.id);
     expect((await accept(id)).status).toBe(410);
     expect(await membership(hoa)).toHaveLength(0);
 
@@ -274,7 +274,7 @@ it("removing a member also closes an invite that was sent again while they joine
   await accept(id);
   await prisma.invitation.update({ where: { id }, data: { status: "PENDING" } });
 
-  await removeMember(group.id, hoa.id);
+  await removeMember(group.id, hoa.id, ana.id);
   expect((await accept(id)).status).toBe(410);
   expect(await membership(hoa)).toHaveLength(0);
 });

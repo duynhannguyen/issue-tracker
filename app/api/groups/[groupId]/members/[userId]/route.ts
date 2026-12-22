@@ -24,6 +24,6 @@ export const DELETE = apiRoute<Context>(async (_req, { params }) => {
   });
   if (!target) throw new AccessError(404, "Not found");
 
-  await removeMember(group.id, userId);
+  await removeMember(group.id, userId, user.id);
   return NextResponse.json({});
 });
