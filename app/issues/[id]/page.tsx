@@ -1,82 +1,64 @@
-import prisma from "@/prisma/client";
 import { Box, Flex, Grid } from "@radix-ui/themes";
-
-import { notFound } from "next/navigation";
+import type { Metadata } from "next";
+import { cache } from "react";
+import { CustomLink } from "@/app/_components";
+import { AccessError, guardPage, requireIssue } from "@/lib/access";
+import { canAssignIssue, canDeleteIssue, canEditIssue } from "@/lib/permissions";
+import prisma from "@/prisma/client";
+import AssignSelect from "./AssignSelect";
+import DeleteIssueButton from "./DeleteIssueButton";
 import EditIssueButton from "./EditIssueButton";
 import IssueDetails from "./IssueDetails";
-import DeleteIssueButton from "./DeleteIssueButton";
-import { getServerSession } from "next-auth";
-import authOptions from "@/app/auth/authOptions";
-import AssignSelect from "./AssignSelect";
-import { cache } from "react";
-type Props = {
-  params: Promise<{ id: string }>;
-};
 
-const fetchIssue = cache((issueId: number) =>
-  prisma.issue.findUnique({
-    where: {
-      id: issueId,
-    },
-  })
-);
+type Props = { params: Promise<{ id: string }> };
 
-const fetchIssueCreator = cache((creatorId: string) =>
-  prisma.user.findUnique({
-    where: {
-      id: creatorId,
-    },
-  })
-);
+// The page and its metadata need the same issue in one request.
+const getIssue = cache(requireIssue);
 
-const IssueDetailPage = async (props: Props) => {
-  const params = await props.params;
-  if (typeof parseInt(params.id) !== "number") notFound();
-
-  const session = await getServerSession(authOptions);
-
-  const getIssueDetails = await fetchIssue(parseInt(params.id));
-  const getIssueCreator = await fetchIssueCreator(
-    getIssueDetails?.authorId as string
-  );
-  if (!getIssueDetails) notFound();
+const IssueDetailPage = async ({ params }: Props) => {
+  const { issue, group, actor } = await guardPage(getIssue((await params).id));
+  const author = await prisma.user.findUnique({
+    where: { id: issue.authorId },
+    select: { name: true },
+  });
 
   return (
-    <Grid
-      columns={{ initial: "1", sm: "5" }}
-      gap={"5"}
-    >
-      <Box className="md:col-span-4">
-        <IssueDetails
-          issue={getIssueDetails}
-          author={getIssueCreator ?? undefined}
-        />
-      </Box>
-      {session && (
-        <Box>
-          <Flex
-            direction={"column"}
-            gap={"4"}
-          >
-            <AssignSelect issue={getIssueDetails} />
-            <EditIssueButton issueId={getIssueDetails.id} />
-            <DeleteIssueButton issueId={getIssueDetails.id} />
-          </Flex>
+    <Flex direction="column" gap="4">
+      <div>
+        <CustomLink href={`/dashboard/groups/${group.id}/issues`}>
+          {`← ${group.name}`}
+        </CustomLink>
+      </div>
+      <Grid columns={{ initial: "1", sm: "5" }} gap="5">
+        <Box className="min-w-0 sm:col-span-4">
+          <IssueDetails issue={issue} authorName={author?.name ?? "Unknown"} />
         </Box>
-      )}
-    </Grid>
+        <Flex direction="column" gap="4">
+          <AssignSelect
+            issueId={issue.id}
+            groupId={group.id}
+            assignedToUserId={issue.assignedToUserId}
+            disabled={!canAssignIssue(actor, issue)}
+          />
+          {canEditIssue(actor, issue) && <EditIssueButton issueId={issue.id} />}
+          {canDeleteIssue(actor, issue) && (
+            <DeleteIssueButton issueId={issue.id} groupId={group.id} />
+          )}
+        </Flex>
+      </Grid>
+    </Flex>
   );
 };
 
-export async function generateMetadata(props: Props) {
-  const params = await props.params;
-  const issue = await fetchIssue(parseInt(params.id));
-
-  return {
-    title: issue?.title,
-    description: "Detail of issue " + issue?.id,
-  };
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  try {
+    const { issue } = await getIssue((await params).id);
+    return { title: issue.title, description: `Issue ${issue.id}` };
+  } catch (error) {
+    // Don't tell outsiders the title of an issue they can't open.
+    if (error instanceof AccessError) return { title: "Page not found" };
+    throw error;
+  }
 }
 
-export const revalidate = 0;
 export default IssueDetailPage;

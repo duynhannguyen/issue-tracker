@@ -3,6 +3,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { Issue } from "@prisma/client";
 import { Button, Callout, Flex, Select, Text, TextField } from "@radix-ui/themes";
 import axios from "axios";
+import DOMPurify from "dompurify";
+import type { Options } from "easymde";
 import "easymde/dist/easymde.min.css";
 import { useRouter } from "next/navigation";
 import { useId, useState } from "react";
@@ -22,6 +24,14 @@ const newIssueSchema = createIssueSchema.omit({ groupId: true });
 type IssueFormData =
   | z.infer<typeof newIssueSchema>
   | z.infer<typeof updateIssueSchema>;
+
+// Outside the component: a new object would rebuild the editor on every render.
+const editorOptions: Options = {
+  renderingConfig: {
+    // Another member may have written this text. The preview would run its HTML.
+    sanitizerFunction: (html) => DOMPurify.sanitize(html),
+  },
+};
 
 const IssueForm = ({ groupId, issue }: IssueFormProps) => {
   const router = useRouter();
@@ -138,6 +148,7 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
           control={control}
           render={({ field: { value, onChange, onBlur } }) => (
             <SimpleMDE
+              options={editorOptions}
               value={value}
               onChange={onChange}
               onBlur={onBlur}

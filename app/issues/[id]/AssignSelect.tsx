@@ -1,75 +1,89 @@
 "use client";
-import { Skeleton } from "@/app/_components";
-
-import { Issue, User } from "@prisma/client";
-import { Select } from "@radix-ui/themes";
+import { Select, Text } from "@radix-ui/themes";
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
-import { useSession } from "next-auth/react";
+import { useRouter } from "next/navigation";
+import { useId, useState } from "react";
 import toast from "react-hot-toast";
-const AssignSelect = ({ issue }: { issue: Issue }) => {
-  const session = useSession();
+import { Skeleton } from "@/app/_components";
+import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
+import type { MemberDto } from "@/lib/groups";
+
+type AssignSelectProps = {
+  issueId: number;
+  groupId: number;
+  assignedToUserId: string | null;
+  disabled: boolean;
+};
+
+const NOBODY = "unassigned"; // Radix Select has no empty value
+
+const AssignSelect = ({
+  issueId,
+  groupId,
+  assignedToUserId,
+  disabled,
+}: AssignSelectProps) => {
+  const router = useRouter();
+  const labelId = useId();
+  const [assignee, setAssignee] = useState(assignedToUserId);
+  const [isSaving, setIsSaving] = useState(false);
   const {
-    data: users,
+    data: members,
     error,
     isLoading,
-  } = useQuery<User[]>({
-    queryKey: ["users"],
-    queryFn: () => axios.get("/api/users").then((res) => res.data),
-    staleTime: 60 * 1000,
-    retry: 3,
+  } = useQuery<MemberDto[]>({
+    queryKey: ["members", groupId],
+    queryFn: () =>
+      axios
+        .get(`/api/groups/${groupId}/members`)
+        .then((res) => res.data.members),
   });
-  if (isLoading) return <Skeleton />;
-  if (error) return null;
-  const assignIssue = async (userId: string) => {
+
+  const assign = async (value: string) => {
+    const userId = value === NOBODY ? null : value;
+    setIsSaving(true);
     try {
-      const handleAssign = async () => {
-        await axios.patch(`/api/issue/${issue.id}`, {
-          assignedToUserId: userId === "unassigned" ? null : userId,
-        });
-      };
-      toast.promise(
-        handleAssign(),
-        {
-          loading: "Assigning...",
-          success: "Assign successfully",
-          error: "Assign could not be changes",
-        },
-        { id: "assignIssue" }
-      );
+      await axios.patch(`/api/issue/${issueId}`, { assignedToUserId: userId });
+      setAssignee(userId);
+      toast.success("Assignee updated");
+      router.refresh();
     } catch (error) {
-      toast.error("Changes could not be saved");
+      toast.error(apiErrorMessage(error));
+    } finally {
+      setIsSaving(false);
     }
   };
 
   return (
-    <>
-      <Select.Root
-        defaultValue={
-          issue.assignedToUserId === null
-            ? "unassigned"
-            : issue.assignedToUserId
-        }
-        onValueChange={(userId) => assignIssue(userId)}
-        disabled={issue.authorId !== session.data?.user.id}
-      >
-        <Select.Trigger placeholder="Assign..." />
-        <Select.Content>
-          <Select.Group>
-            <Select.Label>Suggestions</Select.Label>
-            <Select.Item value="unassigned">Unassigned</Select.Item>
-            {users?.map((item) => (
-              <Select.Item
-                key={item.id}
-                value={item.id}
-              >
-                {item.name}
+    <div>
+      <Text as="div" id={labelId} size="2" weight="bold" mb="1">
+        Assignee
+      </Text>
+      {isLoading && <Skeleton height="2rem" />}
+      {error && (
+        <Text size="2" color="red">
+          Couldn&apos;t load members
+        </Text>
+      )}
+      {members && (
+        <Select.Root
+          value={assignee ?? NOBODY}
+          onValueChange={assign}
+          disabled={disabled || isSaving}
+        >
+          <Select.Trigger aria-labelledby={labelId} className="w-full" />
+          <Select.Content>
+            <Select.Item value={NOBODY}>Unassigned</Select.Item>
+            {members.map((member) => (
+              <Select.Item key={member.id} value={member.id}>
+                {member.name ?? member.email}
               </Select.Item>
             ))}
-          </Select.Group>
-        </Select.Content>
-      </Select.Root>
-    </>
+          </Select.Content>
+        </Select.Root>
+      )}
+    </div>
   );
 };
 
