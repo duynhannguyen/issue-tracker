@@ -1,34 +1,77 @@
-This is a [Next.js](https://nextjs.org/) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Issue Tracker
 
-## Getting Started
+Track issues in groups. People join a group by invitation, and what they can do
+there depends on their role.
 
-First, run the development server:
+Built with Next.js 16, React 19, Radix Themes, NextAuth, Prisma and Postgres.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
+## Run it on your machine
+
+You need Node 20.9 or newer, and Docker.
+
+1. Install the packages:
+
+   ```bash
+   npm install
+   ```
+
+2. Copy `.env.example` to `.env`. Fill in `NEXTAUTH_SECRET` with any long random
+   text. The Google and SMTP values are only needed to sign in with Google and to
+   send invitation emails. `DATABASE_URL` and `DIRECT_URL` can stay empty.
+
+3. Create `.env.development.local`:
+
+   ```
+   DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5433/issue_tracker
+   DIRECT_URL=postgresql://postgres:postgres@127.0.0.1:5433/issue_tracker
+   ```
+
+4. Start the database, create its tables, and start the app:
+
+   ```bash
+   npm run db:up
+   npm run db:deploy
+   npm run dev
+   ```
+
+The app runs at http://localhost:3000.
+
+### Try it with several accounts
+
+`npm run db:login ana` prints a session cookie for a local test user. `ben` and
+`cat` work too. In the browser's developer tools, add it as a cookie for
+`localhost`, and open the app. The script only works with a local database.
+
+## Test it
+
+Create `.env.test.local`:
+
+```
+TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5433/issue_tracker_test
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then run:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm test
+npm run typecheck
+npm run lint
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/basic-features/font-optimization) to automatically optimize and load Inter, a custom Google Font.
+The tests delete all rows in that database. They refuse to run when it is the
+same as `DATABASE_URL`.
 
-## Learn More
+## Who can do what
 
-To learn more about Next.js, take a look at the following resources:
+| | Owner | Member |
+|---|---|---|
+| See the group, its members and issues; create issues | Yes | Yes |
+| Edit an issue or change its status | Any issue | Issues they created or are assigned to |
+| Assign or delete an issue | Any issue | Issues they created |
+| Invite and remove people | Yes | No |
+| Leave the group | No | Yes |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+People outside a group get "not found" for everything in it.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js/) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/deployment) for more details.
+The rules are in [`lib/permissions.ts`](lib/permissions.ts). Every page and API
+route reaches them through [`lib/access.ts`](lib/access.ts).

@@ -48,10 +48,6 @@ const SocketProvider = ({ children }: PropsWithChildren) => {
     socket.on("disconnect", () => {
       setIsConnected(false);
     });
-    socket.on("noti-assign-issue", (issue) => {
-      console.log(issue);
-      console.log(1);
-    });
     socket?.on("notify-new-issue", async (noti) => {
       toast.custom(
         (t: Toast) => (

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "db:up": "docker compose up -d --wait",
     "db:deploy": "node --env-file=.env.development.local node_modules/prisma/build/index.js migrate deploy",
-    "db:login": "node --env-file=.env --env-file=.env.development.local scripts/dev-login.mjs"
+    "db:login": "node --env-file=.env --env-file=.env.development.local scripts/dev-login.mjs",
+    "postinstall": "prisma generate"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.3.1",
