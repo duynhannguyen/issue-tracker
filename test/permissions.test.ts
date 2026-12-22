@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   canAssignIssue,
+  canDeleteComment,
   canDeleteIssue,
+  canEditComment,
   canEditIssue,
   canLeaveGroup,
   canManageMembers,
@@ -27,6 +29,22 @@ describe("issue permissions", () => {
       expect(canEditIssue(actor, issue)).toBe(edit);
       expect(canAssignIssue(actor, issue)).toBe(assign);
       expect(canDeleteIssue(actor, issue)).toBe(remove);
+    }
+  );
+});
+
+describe("comment permissions", () => {
+  it.each([
+    ["OWNER", "someone else", false, true],
+    ["OWNER", "me", true, true],
+    ["MEMBER", "me", true, true],
+    ["MEMBER", "someone else", false, false],
+  ] as const)(
+    "%s on a comment by %s: edit %s, delete %s",
+    (role, authorId, edit, remove) => {
+      const actor = { userId: "me", role };
+      expect(canEditComment(actor, { authorId })).toBe(edit);
+      expect(canDeleteComment(actor, { authorId })).toBe(remove);
     }
   );
 });

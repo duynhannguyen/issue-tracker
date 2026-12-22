@@ -73,14 +73,16 @@ export async function call(
     params = {},
     body,
     rawBody,
+    query = "",
   }: {
     params?: Record<string, string>;
     body?: unknown;
     rawBody?: string;
+    query?: string;
   } = {}
 ): Promise<{ status: number; json: any }> {
   const payload = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
-  const request = new NextRequest("http://localhost/api/test", {
+  const request = new NextRequest(`http://localhost/api/test${query}`, {
     method: "POST",
     body: payload,
   });

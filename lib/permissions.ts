@@ -27,6 +27,20 @@ export function canDeleteIssue(actor: Actor, issue: IssueOwnership): boolean {
   return isOwner(actor) || isAuthor(actor, issue);
 }
 
+export function canEditComment(
+  actor: Actor,
+  comment: { authorId: string }
+): boolean {
+  return comment.authorId === actor.userId;
+}
+
+export function canDeleteComment(
+  actor: Actor,
+  comment: { authorId: string }
+): boolean {
+  return isOwner(actor) || comment.authorId === actor.userId;
+}
+
 /** Invite people, cancel invites and remove members. */
 export function canManageMembers(actor: Actor): boolean {
   return isOwner(actor);

@@ -53,3 +53,7 @@ export const createGroupSchema = z.object({
 export const inviteMemberSchema = z.object({
   email: z.string().trim().toLowerCase().email("Invalid email").max(255),
 });
+
+export const commentSchema = z.object({
+  body: text("Comment", 10000),
+});

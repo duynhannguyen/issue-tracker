@@ -1,4 +1,4 @@
-import type { Group, Issue, User } from "@prisma/client";
+import type { Comment, Group, Issue, User } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { notFound, redirect } from "next/navigation";
 import { NextRequest, NextResponse } from "next/server";
@@ -73,6 +73,27 @@ export async function requireIssue(issueId: string | number): Promise<{
   if (!issue) throw notFoundError();
 
   return { ...(await requireMembership(issue.groupId)), issue };
+}
+
+export async function requireComment(id: string): Promise<{
+  user: CurrentUser;
+  group: Group;
+  issue: Issue;
+  comment: Comment;
+  actor: Actor;
+}> {
+  await requireUser();
+  const commentId = parseId(id);
+  const found =
+    commentId &&
+    (await prisma.comment.findUnique({
+      where: { id: commentId },
+      include: { issue: true },
+    }));
+  if (!found) throw notFoundError();
+
+  const { issue, ...comment } = found;
+  return { ...(await requireMembership(issue.groupId)), issue, comment };
 }
 
 /** Wraps a route handler so that every failure becomes `{ error }` with a status. */
