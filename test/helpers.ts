@@ -5,9 +5,13 @@ import { vi } from "vitest";
 import prisma from "@/prisma/client";
 
 export async function resetDb(): Promise<void> {
-  await prisma.$executeRawUnsafe(
-    `TRUNCATE "IssueNoti", "Issue", "Invitation", "GroupMember", "Group", "accounts", "sessions", "users" RESTART IDENTITY CASCADE`
-  );
+  // Groups take their members and invitations with them. One transaction is
+  // much faster here than TRUNCATE.
+  await prisma.$transaction([
+    prisma.issue.deleteMany(),
+    prisma.group.deleteMany(),
+    prisma.user.deleteMany(),
+  ]);
   signInAs(null);
 }
 

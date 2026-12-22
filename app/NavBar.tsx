@@ -88,6 +88,7 @@ const NavBar = () => {
           </Flex>
         </Flex>
       </Container>
+      <Toaster position="top-right" />
     </nav>
   );
 };
@@ -125,28 +126,17 @@ const NotificationBox = () => {
   } = useQuery<NotificationItem[]>({
     queryKey: ["issueNoti", session?.user.id],
     queryFn: async () =>
-      await axios.get(`/api/noti/${session?.user.id}`).then((res) => res.data),
+      await axios.get("/api/noti").then((res) => res.data),
     staleTime: 60 * 1000,
     enabled: !!session?.user.id,
   });
-  const handleMarkNotiAsRead = async ({
-    id,
-    isRead,
-  }: {
-    id: number;
-    isRead: boolean;
-  }) => {
+  const markAsRead = async (noti: IssueNoti) => {
+    if (noti.markAsRead) return;
     try {
-      if (isRead) {
-        return;
-      }
-      const markingNoti = await axios.patch(`/api/noti/${id}`, {
-        id,
-        isRead,
-      });
+      await axios.patch(`/api/noti/${noti.id}`);
       refetch();
-    } catch (error) {
-      throw new Error();
+    } catch {
+      // The notification stays unread, which is what the person sees.
     }
   };
 
@@ -204,10 +194,7 @@ const NotificationBox = () => {
                     {noti.eventKind === "ISSUE" && (
                       <div
                         onClick={() => {
-                          handleMarkNotiAsRead({
-                            id: noti.id,
-                            isRead: noti.markAsRead,
-                          });
+                          markAsRead(noti);
                           router.push(`/issues/${noti.issueId}`);
                         }}
                       >
@@ -235,13 +222,6 @@ const NotificationBox = () => {
           )}
         </DropdownMenu.Content>
       </DropdownMenu.Root>
-      <Toaster
-        position="top-right"
-        reverseOrder={false}
-        toastOptions={{
-          id: "notiItem",
-        }}
-      />
     </>
   );
 };

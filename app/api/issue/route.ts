@@ -1,46 +1,31 @@
-import authOptions from "@/app/auth/authOptions";
+import { NextResponse } from "next/server";
 import { createIssueSchema } from "@/app/validationSchema";
+import { apiRoute, requireMembership, requireUser } from "@/lib/access";
 import prisma from "@/prisma/client";
-import { getServerSession } from "next-auth";
-import { NextRequest, NextResponse } from "next/server";
-export async function POST(request: NextRequest) {
-  const session = await getServerSession(authOptions);
 
-  if (!session) return NextResponse.json({}, { status: 401 });
+export const POST = apiRoute(async (req) => {
+  await requireUser();
+  const { groupId, ...content } = createIssueSchema.parse(await req.json());
+  const { user, group } = await requireMembership(groupId);
 
-  const body = await request.json();
-  const validation = createIssueSchema.safeParse(body);
-  if (!validation.success) {
-    return NextResponse.json(validation.error.format(), { status: 400 });
-  }
-
-  const newIssue = await prisma.issue.create({
-    data: {
-      title: body.title,
-      description: body.description,
-      authorId: session.user.id,
-      priority: body.priority,
-      groupId: parseInt(body.group),
-    },
-  });
-  const createNoti = await prisma.issueNoti.create({
-    data: {
-      action: "CREATE",
-      eventKind: "ISSUE",
-      time: newIssue.createdAt,
-      content: newIssue.title,
-      priority: newIssue.priority,
-      status: newIssue.status,
-      userId: session.user.id,
-      issueId: newIssue.id,
-    },
+  const issue = await prisma.$transaction(async (tx) => {
+    const issue = await tx.issue.create({
+      data: { ...content, groupId: group.id, authorId: user.id },
+    });
+    await tx.issueNoti.create({
+      data: {
+        action: "CREATE",
+        eventKind: "ISSUE",
+        time: issue.createdAt,
+        content: issue.title,
+        priority: issue.priority,
+        status: issue.status,
+        userId: user.id,
+        issueId: issue.id,
+      },
+    });
+    return issue;
   });
 
-  return NextResponse.json(
-    {
-      newIssue,
-      issueNoti: { ...createNoti, issueId: newIssue.id },
-    },
-    { status: 201 }
-  );
-}
+  return NextResponse.json({ issue }, { status: 201 });
+});

@@ -20,16 +20,18 @@ import { Controller, useForm } from "react-hook-form";
 import SimpleMDE from "react-simplemde-editor";
 import { z } from "zod";
 import { useSession } from "next-auth/react";
-import { socket } from "@/app/helper/socket";
-type IssueFormData = z.infer<typeof createIssueSchema>;
+type IssueFormData = z.infer<typeof newIssueSchema>;
 type updateIssueData = z.infer<typeof updateIssueSchema>;
 type IssueFormProps = {
   issue?: Issue;
   assignee?: User[];
 };
 
+// The group comes from the page, not from a field.
+const newIssueSchema = createIssueSchema.omit({ groupId: true });
+
 const IssueForm = ({ issue, assignee }: IssueFormProps) => {
-  const schema = issue ? updateIssueSchema : createIssueSchema;
+  const schema = issue ? updateIssueSchema : newIssueSchema;
   const pathName = usePathname();
   const searchParams = useSearchParams();
   const group = searchParams.get("group");
@@ -58,12 +60,9 @@ const IssueForm = ({ issue, assignee }: IssueFormProps) => {
     try {
       setSubmitting(true);
       if (issue)
-        await axios.patch(`/api/issue/${issue.id}`, { ...data, group });
+        await axios.patch(`/api/issue/${issue.id}`, data);
       else {
-        const submitIssue = await axios.post("/api/issue", { ...data, group });
-        if (submitIssue.status === 201) {
-          socket.emit("new-issue", submitIssue.data.issueNoti);
-        }
+        await axios.post("/api/issue", { ...data, groupId: Number(group) });
       }
       router.push("/issues/list");
     } catch (error) {

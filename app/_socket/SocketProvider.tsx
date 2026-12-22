@@ -1,4 +1,6 @@
 "use client";
+// Not mounted for now: the socket server sends every issue to everyone and
+// accepts events from anyone. It comes back with per-group rooms and auth.
 
 import React, {
   createContext,

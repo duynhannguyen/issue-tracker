@@ -1,7 +1,6 @@
 "use client";
 import { Skeleton } from "@/app/_components";
 
-import { useSocket } from "@/app/_socket/SocketProvider";
 import { Issue, User } from "@prisma/client";
 import { Select } from "@radix-ui/themes";
 import { useQuery } from "@tanstack/react-query";
@@ -10,7 +9,6 @@ import { useSession } from "next-auth/react";
 import toast from "react-hot-toast";
 const AssignSelect = ({ issue }: { issue: Issue }) => {
   const session = useSession();
-  const { socketState, isConnected } = useSocket();
   const {
     data: users,
     error,
@@ -29,8 +27,6 @@ const AssignSelect = ({ issue }: { issue: Issue }) => {
         await axios.patch(`/api/issue/${issue.id}`, {
           assignedToUserId: userId === "unassigned" ? null : userId,
         });
-
-        socketState?.emit("assign-to-user", { userId, issue });
       };
       toast.promise(
         handleAssign(),

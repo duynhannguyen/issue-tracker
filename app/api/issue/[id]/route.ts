@@ -1,68 +1,46 @@
-import authOptions from "@/app/auth/authOptions";
-import { patchCreateIssueSchema } from "@/app/validationSchema";
+import { NextResponse } from "next/server";
+import { patchIssueSchema } from "@/app/validationSchema";
+import { AccessError, apiRoute, requireIssue } from "@/lib/access";
+import { canAssignIssue, canDeleteIssue, canEditIssue } from "@/lib/permissions";
 import prisma from "@/prisma/client";
-import { getServerSession } from "next-auth";
-import { NextRequest, NextResponse } from "next/server";
 
-export async function PATCH(request: NextRequest, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
-  const session = await getServerSession(authOptions);
-  if (!session) return NextResponse.json({}, { status: 401 });
+type Context = { params: Promise<{ id: string }> };
 
-  const body = await request.json();
+export const PATCH = apiRoute<Context>(async (req, { params }) => {
+  const { issue, actor } = await requireIssue((await params).id);
+  const { assignedToUserId, ...content } = patchIssueSchema.parse(
+    await req.json()
+  );
 
-  const validation = patchCreateIssueSchema.safeParse(body);
-
-  if (!validation.success) {
-    return NextResponse.json(validation.error.format(), { status: 400 });
+  if (Object.keys(content).length > 0 && !canEditIssue(actor, issue)) {
+    throw new AccessError(403, "You can't edit this issue");
   }
-  const { assignedToUserId, title, description } = body;
-
-  if (assignedToUserId) {
-    const user = await prisma.user.findUnique({
-      where: { id: assignedToUserId },
-    });
-    if (!user) {
-      return NextResponse.json({ error: "Invalid user" }, { status: 400 });
+  if (assignedToUserId !== undefined) {
+    if (!canAssignIssue(actor, issue)) {
+      throw new AccessError(403, "You can't assign this issue");
+    }
+    if (assignedToUserId && !(await isMember(issue.groupId, assignedToUserId))) {
+      throw new AccessError(400, "Assignee must be a group member");
     }
   }
-  const issue = await prisma.issue.findUnique({
-    where: { id: parseInt(params.id) },
-  });
 
-  if (!issue)
-    return NextResponse.json({ error: "Invalid issue" }, { status: 404 });
-  const updatedIssue = await prisma.issue.update({
+  const updated = await prisma.issue.update({
     where: { id: issue.id },
-    data: {
-      title,
-      description,
-      status: body.status,
-      priority: body.priority,
-      assignedToUserId,
-    },
+    data: { ...content, assignedToUserId },
   });
+  return NextResponse.json({ issue: updated });
+});
 
-  return NextResponse.json(updatedIssue);
-}
-
-export async function DELETE(request: NextRequest, props: { params: Promise<{ id: string }> }) {
-  const params = await props.params;
-  const session = await getServerSession(authOptions);
-
-  if (!session) return NextResponse.json({}, { status: 401 });
-
-  const issue = await prisma.issue.findUnique({
-    where: { id: parseInt(params.id) },
-  });
-
-  if (!issue) {
-    return NextResponse.json("Invalid Issue", { status: 404 });
+export const DELETE = apiRoute<Context>(async (_req, { params }) => {
+  const { issue, actor } = await requireIssue((await params).id);
+  if (!canDeleteIssue(actor, issue)) {
+    throw new AccessError(403, "You can't delete this issue");
   }
+  await prisma.issue.delete({ where: { id: issue.id } });
+  return NextResponse.json({});
+});
 
-  await prisma.issue.delete({
-    where: { id: issue.id },
-  });
-
-  return NextResponse.json({}, { status: 200 });
+async function isMember(groupId: number, userId: string): Promise<boolean> {
+  const count = await prisma.groupMember.count({ where: { groupId, userId } });
+  return count > 0;
 }

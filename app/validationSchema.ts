@@ -3,42 +3,35 @@ import z from "zod";
 const statusEnum = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
 const priorityEnum = ["HIGH", "MEDIUM", "LOW"] as const;
 
-export const createIssueSchema = z.object({
-  title: z.string().min(1, "Title is required ").max(255),
-  description: z.string().min(1, "Description is required").max(65535),
-  priority: z.enum(priorityEnum, {
-    errorMap: (issue, ctx) => ({
-      message: "Priority must be HIGH, MEDIUM, LOW",
-    }),
-  }),
+const title = z.string().trim().min(1, "Title is required").max(255);
+const description = z
+  .string()
+  .trim()
+  .min(1, "Description is required")
+  .max(65535);
+const priority = z.enum(priorityEnum, {
+  errorMap: () => ({ message: "Priority must be HIGH, MEDIUM or LOW" }),
 });
-export const patchCreateIssueSchema = z.object({
-  title: z.string().min(1, "Title is required ").max(255).optional(),
-  description: z
-    .string()
-    .min(1, "Description is required")
-    .max(65535)
-    .optional(),
-  assignedToUserId: z
-    .string()
-    .min(1, "Assigned to user is requuired")
-    .optional()
-    .nullable(),
+const status = z.enum(statusEnum, {
+  errorMap: () => ({ message: "Status must be OPEN, IN_PROGRESS, or CLOSED" }),
+});
+
+export const createIssueSchema = z.object({
+  title,
+  description,
+  priority,
+  groupId: z.number().int().positive(),
 });
 
 export const updateIssueSchema = z.object({
-  title: z.string().min(1, "Title is required ").max(255),
-  description: z.string().min(1, "Description is required"),
-  status: z.enum(statusEnum, {
-    errorMap: (issue, ctx) => ({
-      message: "Status must be OPEN, IN_PROGRESS, or CLOSED",
-    }),
-  }),
-  priority: z.enum(priorityEnum, {
-    errorMap: (issue, ctx) => ({
-      message: "Priority must be HIGH, MEDIUM or LOW",
-    }),
-  }),
+  title,
+  description,
+  status,
+  priority,
+});
+
+export const patchIssueSchema = updateIssueSchema.partial().extend({
+  assignedToUserId: z.string().min(1).nullable().optional(),
 });
 
 export const createGroupSchema = z.object({
