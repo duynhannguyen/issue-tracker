@@ -25,11 +25,19 @@ type IssueFormData =
   | z.infer<typeof newIssueSchema>
   | z.infer<typeof updateIssueSchema>;
 
+// EasyMDE sets `parent` on the options it receives, but its types leave it out.
+type EditorOptions = Options & {
+  parent: { markdown: (text: string) => string };
+};
+
 // Outside the component: a new object would rebuild the editor on every render.
 const editorOptions: Options = {
-  renderingConfig: {
-    // Another member may have written this text. The preview would run its HTML.
-    sanitizerFunction: (html) => DOMPurify.sanitize(html),
+  // Another member may have written this text, and the preview shows its HTML.
+  // EasyMDE edits the HTML after its own `sanitizerFunction`, so clean it last.
+  previewRender(this: EditorOptions, text: string) {
+    return DOMPurify.sanitize(this.parent.markdown(text), {
+      ADD_ATTR: ["target"],
+    });
   },
 };
 
