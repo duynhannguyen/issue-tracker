@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveTestDatabase } from "./testDatabase";
+import { resolveTestDatabase } from "./testDatabase.mts";
 
 describe("resolveTestDatabase", () => {
   it("refuses to run without TEST_DATABASE_URL", () => {

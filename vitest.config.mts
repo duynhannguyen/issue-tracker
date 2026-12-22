@@ -1,6 +1,6 @@
 import path from "node:path";
 import { defineConfig } from "vitest/config";
-import { loadTestDatabase } from "./test/testDatabase";
+import { loadTestDatabase } from "./test/testDatabase.mts";
 
 const url = loadTestDatabase();
 

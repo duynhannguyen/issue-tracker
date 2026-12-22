@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { loadTestDatabase } from "./testDatabase";
+import { loadTestDatabase } from "./testDatabase.mts";
 
 export default function setup() {
   const url = loadTestDatabase();
