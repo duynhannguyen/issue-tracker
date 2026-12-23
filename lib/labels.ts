@@ -2,6 +2,9 @@
 import type { IssueField, Priority, Status } from "@prisma/client";
 import type { NotificationDto } from "./notifications";
 
+export const STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
+export const PRIORITIES = ["HIGH", "MEDIUM", "LOW"] as const;
+
 export const STATUS_LABELS: Record<Status, string> = {
   OPEN: "Open",
   IN_PROGRESS: "In progress",

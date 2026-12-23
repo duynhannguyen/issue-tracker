@@ -1,9 +1,9 @@
 import type { Status } from "@prisma/client";
 import { parseId } from "./id";
+import { STATUSES } from "./labels";
 
 export const PAGE_SIZE = 10;
 
-const STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED"] as const satisfies Status[];
 const SORT_FIELDS = ["title", "priority", "status", "createdAt"] as const;
 const DIRECTIONS = ["asc", "desc"] as const;
 
