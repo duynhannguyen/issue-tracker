@@ -192,8 +192,10 @@ model Notification {
   readAt      DateTime?
   createdAt   DateTime     @default(now())
 
-  @@unique([recipientId, commentId])
-  @@unique([recipientId, changeId])
+  // The event comes first, so that deleting a comment or a change can find its
+  // notifications through the index.
+  @@unique([commentId, recipientId])
+  @@unique([changeId, recipientId])
   @@index([recipientId, createdAt])
   @@index([recipientId, issueId])
 }

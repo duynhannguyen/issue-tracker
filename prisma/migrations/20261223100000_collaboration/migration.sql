@@ -52,10 +52,10 @@ CREATE INDEX "Notification_recipientId_createdAt_idx" ON "Notification"("recipie
 CREATE INDEX "Notification_recipientId_issueId_idx" ON "Notification"("recipientId", "issueId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Notification_recipientId_commentId_key" ON "Notification"("recipientId", "commentId");
+CREATE UNIQUE INDEX "Notification_commentId_recipientId_key" ON "Notification"("commentId", "recipientId");
 
 -- CreateIndex
-CREATE UNIQUE INDEX "Notification_recipientId_changeId_key" ON "Notification"("recipientId", "changeId");
+CREATE UNIQUE INDEX "Notification_changeId_recipientId_key" ON "Notification"("changeId", "recipientId");
 
 -- AddForeignKey
 ALTER TABLE "Comment" ADD CONSTRAINT "Comment_issueId_fkey" FOREIGN KEY ("issueId") REFERENCES "Issue"("id") ON DELETE CASCADE ON UPDATE CASCADE;
