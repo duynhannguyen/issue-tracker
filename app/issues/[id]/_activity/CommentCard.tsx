@@ -3,8 +3,7 @@ import { Avatar, Button, Card, Flex, Text } from "@radix-ui/themes";
 import axios from "axios";
 import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
-import ReactMarkdown from "react-markdown";
-import { ConfirmDialog, TimeAgo } from "@/app/_components";
+import { ConfirmDialog, Markdown, TimeAgo } from "@/app/_components";
 import type { ActivityItem } from "@/lib/activity";
 import CommentForm from "./CommentForm";
 
@@ -137,7 +136,7 @@ const CommentCard = ({
         />
       ) : (
         <div className="prose prose-sm max-w-none">
-          <ReactMarkdown>{comment.body}</ReactMarkdown>
+          <Markdown>{comment.body}</Markdown>
         </div>
       )}
     </Card>

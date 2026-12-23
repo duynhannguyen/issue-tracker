@@ -1,7 +1,6 @@
 import type { Issue } from "@prisma/client";
 import { Card, Heading, Text } from "@radix-ui/themes";
-import ReactMarkdown from "react-markdown";
-import { IssueStatusBadge } from "@/app/_components";
+import { IssueStatusBadge, Markdown } from "@/app/_components";
 
 type Props = { issue: Issue; authorName: string };
 
@@ -16,7 +15,7 @@ const IssueDetails = ({ issue, authorName }: Props) => (
       </Text>
     </div>
     <Card className="prose max-w-full" mt="4">
-      <ReactMarkdown>{issue.description}</ReactMarkdown>
+      <Markdown>{issue.description}</Markdown>
     </Card>
   </>
 );
