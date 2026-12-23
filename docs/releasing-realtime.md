@@ -79,6 +79,11 @@ $count | docker exec -i rehearsal psql -U postgres
 $env:DATABASE_URL = "postgresql://postgres:postgres@127.0.0.1:5434/postgres"
 $env:DIRECT_URL = $env:DATABASE_URL
 npx prisma migrate status
+```
+
+Dòng `Datasource` phải là `127.0.0.1:5434`. Nếu khác, dừng lại: hai biến trên chỉ có trong terminal đã đặt chúng, và ở terminal khác Prisma đọc `.env`, tức là production. Đúng rồi thì chạy tiếp trong cùng terminal:
+
+```powershell
 npx prisma migrate deploy
 npx prisma migrate status
 Remove-Item Env:DATABASE_URL, Env:DIRECT_URL
@@ -111,6 +116,40 @@ npx prisma migrate status
 `Database schema is up to date!` và `200`. Đăng nhập vào site và mở một issue: bản cũ vẫn chạy như trước.
 
 **Quay lại:** không cần làm gì, bảng mới để trống không ảnh hưởng tới bản cũ. File sao lưu chỉ dùng khi dữ liệu bị hỏng: khôi phục vào một database mới trên Neon, đừng ghi đè database đang chạy.
+
+### Nếu `migrate deploy` báo lỗi trên production
+
+Phần này dùng cho cả migration ở bước 1 và ở bước 5. Prisma ghi migration đó là thất bại, và mọi lần `deploy` sau đều báo lỗi `P3009` cho tới khi bạn giải quyết.
+
+Trước hết, đọc lỗi, rồi xem migration còn để lại gì. Prisma 5.22 gửi cả file `migration.sql` trong một lần, và Postgres chạy các lệnh đó trong một transaction, nên một lệnh lỗi thì thường không còn lại gì. Đã thử trên máy với Postgres 16. Prisma không hứa điều này, nên vẫn phải kiểm tra:
+
+```powershell
+$env:PGURL = node --env-file=.env -p "process.env.DIRECT_URL"
+```
+
+Với migration ở bước 1 (`20261223100000_collaboration`):
+
+```powershell
+$left = 'SELECT to_regclass(''"Comment"'') AS comment, to_regclass(''"IssueChange"'') AS change, to_regclass(''"Notification"'') AS notification, to_regtype(''"IssueField"'') AS field'
+$left | docker run --rm -i -e PGURL postgres:17-alpine sh -c 'psql "$PGURL"'
+```
+
+Với migration ở bước 5 (`20261223100100_drop_issue_noti`):
+
+```powershell
+$left = 'SELECT to_regclass(''"IssueNoti"'') AS noti, to_regtype(''"IssueAction"'') AS action, to_regtype(''"EventKind"'') AS kind, (SELECT count(*) FROM pg_constraint WHERE conrelid = to_regclass(''"IssueNoti"'') AND contype = ''f'') AS foreign_keys'
+$left | docker run --rm -i -e PGURL postgres:17-alpine sh -c 'psql "$PGURL"'
+```
+
+| Kết quả | Bước 1 | Bước 5 | Làm gì |
+| --- | --- | --- | --- |
+| Chưa có gì thay đổi | cả bốn cột trống | ba cột đầu có tên, `foreign_keys` là 2 | `npx prisma migrate resolve --rolled-back <tên migration>`, sửa nguyên nhân, rồi chạy lại `deploy` |
+| Đã chạy hết (ví dụ mất mạng trước khi Prisma kịp ghi lại) | cả bốn cột có tên | ba cột đầu trống, `foreign_keys` là 0 | `npx prisma migrate resolve --applied <tên migration>` |
+| Chỉ một phần | khác hai dòng trên | khác hai dòng trên | Dừng lại, chưa chạy `resolve`. Xem bên dưới |
+
+Nếu chỉ một phần: ở bước 1, các bảng mới còn trống và bản cũ không dùng chúng, nên xoá những gì đã tạo (`DROP TABLE IF EXISTS "Notification", "IssueChange", "Comment"; DROP TYPE IF EXISTS "IssueField";`), rồi dùng `--rolled-back`. Ở bước 5, đừng xoá thêm gì cho tới khi đã đối chiếu với `migration.sql` và bản sao lưu.
+
+`resolve` đọc `.env` như `deploy`, nên kiểm tra dòng `Datasource` nó in ra. Sau `--rolled-back`, `migrate status` của Prisma 5.22 vẫn có thể báo `up to date` dù migration chưa chạy. Cứ chạy `deploy`: nó sẽ chạy lại migration đó. Cuối cùng `Remove-Item Env:PGURL`.
 
 ## 2. Đặt `SOCKET_SECRET` trên Render và Vercel
 
@@ -166,7 +205,7 @@ Lần lượt phải là:
 - `401`: phát tin mà không có vé thì bị từ chối.
 - `unauthorized`: kết nối mà không có vé thì bị từ chối.
 
-**Quay lại:** Render → Deploys → chọn bản trước → Rollback. App cũ không dùng server này nên không ai thấy gì.
+**Quay lại:** Render → Deploys → chọn bản trước → Rollback. App cũ không dùng server này nên không ai thấy gì. Render có thể tự tắt Auto-Deploy sau khi rollback (chưa kiểm tra). Khi đã sửa xong, kiểm tra Auto-Deploy đã bật lại.
 
 ## 4. Push `main` của app
 
@@ -174,7 +213,7 @@ Lần lượt phải là:
 git push origin main
 ```
 
-Đợi Vercel báo Ready.
+Đợi Vercel báo Ready. Sau đó tải lại mọi tab đang mở site, và nhờ người khác đang dùng làm vậy: `GET /api/noti` giờ trả một object thay vì một mảng, nên tab còn chạy code cũ sẽ lỗi khi đọc câu trả lời mới.
 
 **Kiểm tra:**
 
@@ -186,16 +225,16 @@ $site = "https://issue-tracker-rose.vercel.app"
 
 `200` và `401`. Bản cũ trả `404` cho lệnh thứ hai, nên `401` nghĩa là bản mới đang chạy.
 
-Chủ dự án thử bằng hai tài khoản Google thật, mỗi tài khoản một cửa sổ, cùng một group:
+Chủ dự án thử bằng hai tài khoản Google thật, mỗi tài khoản một cửa sổ, cùng một group do A tạo:
 
 1. B tạo một issue. A mở issue đó, viết một bình luận, và giữ trang mở. B mở cùng issue. Cạnh chữ "Activity" phải thành "Live". Lần đầu có thể hiện "Connecting…" khoảng 35 giây vì server đang thức.
 2. B bình luận, đổi trạng thái và giao issue cho A. A thấy từng việc trong khoảng 2 giây, không tải lại trang.
 3. A về trang khác, B bình luận tiếp. A thấy toast và số trên chuông. B không có thông báo về việc của mình.
-4. Một tài khoản thứ ba, ngoài group, mở link của issue: trang 404.
+4. A xoá B khỏi group, rồi B mở lại link của issue: hiện trang "Page not found". Sau đó A có thể mời B lại.
 
 Nếu trang đứng ở "Connecting…" quá vài phút, hoặc log của Vercel có `Realtime publish failed: status 401`, thì hai `SOCKET_SECRET` khác nhau. Đặt lại ở bước 2, rồi Redeploy trên Vercel.
 
-**Quay lại:** Vercel → Deployments → bản production trước → Instant Rollback. Không động vào database. Bình luận và lịch sử đã tạo vẫn nằm đó, bản cũ không hiện chúng. Khi đã sửa xong, phải Undo Rollback hoặc Promote bản mới, vì Vercel không tự làm sau khi rollback.
+**Quay lại:** Vercel → Deployments → bản production trước → Instant Rollback. Không động vào database. Bình luận và lịch sử đã tạo vẫn nằm đó, bản cũ không hiện chúng. Khi đã sửa xong, phải Undo Rollback hoặc Promote bản mới, vì Vercel không tự làm sau khi rollback. Sau khi rollback cũng phải tải lại mọi tab: tab còn chạy bản mới chờ một object, còn bản cũ trả một mảng, nên nó sẽ lỗi.
 
 ## 5. Xoá bảng cũ `IssueNoti`
 
@@ -243,6 +282,11 @@ Migration xoá không được có trong repo trước bước này, vì `migrat
 
    ```powershell
    npx prisma migrate deploy
+   ```
+
+   Nếu lệnh này báo lỗi, đừng push: làm theo "Nếu `migrate deploy` báo lỗi trên production" ở bước 1. Nếu thành công:
+
+   ```powershell
    git push origin main
    ```
 
