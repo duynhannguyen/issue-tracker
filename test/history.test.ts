@@ -32,7 +32,8 @@ const history = () =>
     orderBy: { id: "asc" },
   });
 
-const reload = () => prisma.issue.findUniqueOrThrow({ where: { id: issue.id } });
+const reload = () =>
+  prisma.issue.findUniqueOrThrow({ where: { id: issue.id } });
 
 describe("issue history", () => {
   it("records each field that changed", async () => {
