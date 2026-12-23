@@ -9,6 +9,7 @@ import axios from "axios";
 import { type ReactNode, useId, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Skeleton } from "@/app/_components";
+import { reread } from "@/app/helper/reread";
 import type {
   Activity,
   ActivityItem as Item,
@@ -70,8 +71,7 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
   const stopEditing = (id: number) =>
     setEditing((current) => current.filter((comment) => comment.id !== id));
 
-  const reload = () =>
-    queryClient.invalidateQueries({ queryKey: ["activity", issueId] });
+  const reload = () => reread(queryClient, ["activity", issueId]);
 
   // For buttons that disappear or get disabled while they have the focus.
   const focusHeading = () => headingRef.current?.focus();

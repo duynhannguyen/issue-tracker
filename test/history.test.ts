@@ -42,8 +42,18 @@ describe("issue history", () => {
     expect(rows).toHaveLength(2);
     expect(rows).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ field: "TITLE", oldValue: "A", newValue: "B", actorId: ana.id }),
-        expect.objectContaining({ field: "STATUS", oldValue: "OPEN", newValue: "CLOSED", actorId: ana.id }),
+        expect.objectContaining({
+          field: "TITLE",
+          oldValue: "A",
+          newValue: "B",
+          actorId: ana.id,
+        }),
+        expect.objectContaining({
+          field: "STATUS",
+          oldValue: "OPEN",
+          newValue: "CLOSED",
+          actorId: ana.id,
+        }),
       ])
     );
   });

@@ -50,7 +50,8 @@ const NotificationMenu = () => {
   const { data: session, status } = useSession();
   const userId = session?.user.id;
   const queryClient = useQueryClient();
-  // Set by `notified`, until the next list has arrived.
+  // Set by `notified`, until the next list has arrived. A failed load leaves it
+  // set on purpose: the toast then comes with the next load that works.
   const hasNews = useRef(false);
   const { data, isPending, isError, errorUpdateCount, refetch } =
     useQuery<NotificationList>({

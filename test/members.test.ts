@@ -112,6 +112,20 @@ describe("DELETE member", () => {
       expect(
         await prisma.issue.findUniqueOrThrow({ where: { id: issue.id } })
       ).toMatchObject({ assignedToUserId: null });
+      // An assignment that got in first is in the history, and so is its undoing.
+      expect(
+        await prisma.issueChange.findMany({
+          where: { issueId: issue.id },
+          orderBy: { id: "asc" },
+        })
+      ).toMatchObject(
+        assign.status === 200
+          ? [
+              { oldValue: null, newValue: ben.id },
+              { oldValue: ben.id, newValue: null },
+            ]
+          : []
+      );
       await prisma.groupMember.create({
         data: { groupId: group.id, userId: ben.id },
       });

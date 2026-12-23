@@ -4,17 +4,17 @@ import { MAX_ID } from "@/lib/id";
 const statusEnum = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
 const priorityEnum = ["HIGH", "MEDIUM", "LOW"] as const;
 
-/** Required text. Postgres can't store the NUL character, so it is refused. */
+// Postgres can't store the NUL character, so text with one is refused.
+const hasNoNul = (value: string) => !value.includes("\u0000");
+
+/** Required text. */
 const text = (label: string, max: number) =>
   z
     .string()
     .trim()
     .min(1, `${label} is required`)
     .max(max)
-    .refine(
-      (value) => !value.includes("\u0000"),
-      "Text contains an invalid character"
-    );
+    .refine(hasNoNul, "Text contains an invalid character");
 
 const title = text("Title", 255);
 const description = text("Description", 65535);
@@ -40,7 +40,12 @@ export const updateIssueSchema = z.object({
 });
 
 export const patchIssueSchema = updateIssueSchema.partial().extend({
-  assignedToUserId: z.string().min(1).nullable().optional(),
+  assignedToUserId: z
+    .string()
+    .min(1)
+    .refine(hasNoNul, "Assignee must be a group member")
+    .nullable()
+    .optional(),
 });
 
 export const createGroupSchema = z.object({

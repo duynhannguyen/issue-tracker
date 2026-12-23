@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { reread } from "./reread";
+import { reread } from "@/app/helper/reread";
 import { type ChangedSignal, socket } from "./socket";
 
 // Signals that arrive close together cause one refresh.

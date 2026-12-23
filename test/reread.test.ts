@@ -1,6 +1,6 @@
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
-import { reread } from "@/app/_realtime/reread";
+import { reread } from "@/app/helper/reread";
 
 /** A query on screen, whose loads stay open until the test answers them. */
 function watchActivity() {

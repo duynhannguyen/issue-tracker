@@ -1,5 +1,6 @@
 import type { Comment, Group, Issue, User } from "@prisma/client";
 import { jwtVerify } from "jose";
+import { format } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DELETE as DELETE_COMMENT,
@@ -163,7 +164,7 @@ describe("publishing", () => {
     await runAfter(send);
 
     const [url, init] = send.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("http://socket.test/publish");
+    expect(String(url)).toBe("http://socket.test/publish");
     expect(init.method).toBe("POST");
     const headers = new Headers(init.headers);
     expect(headers.get("Content-Type")).toBe("application/json");
@@ -175,6 +176,16 @@ describe("publishing", () => {
     expect(payload.exp! - payload.iat!).toBe(60);
     expect(timeout).toHaveBeenCalledWith(5000);
     expect(init.signal).toBe(timeout.mock.results[0].value);
+  });
+
+  it("takes an address that ends with a slash", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SOCKET_URL", "http://socket.test/");
+    const send = vi.fn(async () => new Response(null, { status: 204 }));
+    signal({ groupId: group.id });
+    await runAfter(send);
+
+    const [url] = send.mock.calls[0] as unknown as [URL];
+    expect(String(url)).toBe("http://socket.test/publish");
   });
 
   it.each<[string, () => Promise<PublishBody>]>([
@@ -295,25 +306,44 @@ describe("publishing", () => {
     expect(await runAfter()).toEqual([]);
   });
 
-  it.each<[string, typeof fetch]>([
+  it.each<[string, string, typeof fetch]>([
     [
       "cannot be reached",
+      "ECONNREFUSED",
+      // `fetch` puts the reason in `cause`.
       async () => {
-        throw new TypeError("fetch failed");
+        const cause = new Error("connect ECONNREFUSED");
+        throw new TypeError("fetch failed", { cause });
       },
     ],
-    ["answers 500", async () => new Response(null, { status: 500 })],
-  ])("succeeds when the socket server %s", async (_case, broken) => {
+    [
+      "answers 500",
+      "status 500",
+      async () => new Response(null, { status: 500 }),
+    ],
+  ])("succeeds when the socket server %s", async (_case, reason, broken) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
     const { status } = await call(POST_COMMENT, onIssue({ body: "Still here" }));
     expect(status).toBe(201);
     await runAfter(broken);
 
-    // One line, without the token.
-    expect(log.mock.calls).toEqual([
-      [expect.stringMatching(/^Realtime publish failed: .+$/)],
-    ]);
-    expect(log.mock.calls[0][0]).not.toContain("eyJ");
+    // One entry that says why, without the token or the secret.
+    expect(log).toHaveBeenCalledOnce();
+    const line = format(...log.mock.calls[0]);
+    expect(line).toMatch(/^Realtime publish failed: /);
+    expect(line).toContain(reason);
+    expect(line).not.toContain("eyJ");
+    expect(line).not.toContain(process.env.SOCKET_SECRET);
+  });
+
+  it("succeeds when the address is not a URL", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubEnv("NEXT_PUBLIC_SOCKET_URL", "socket.test");
+
+    const { status } = await call(POST_COMMENT, onIssue({ body: "Still here" }));
+    expect(status).toBe(201);
+    expect(await runAfter()).toEqual([]);
+    expect(log).toHaveBeenCalledOnce();
   });
 });

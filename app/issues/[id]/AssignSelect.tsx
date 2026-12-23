@@ -7,6 +7,7 @@ import { useId, useOptimistic, useTransition } from "react";
 import toast from "react-hot-toast";
 import { Skeleton } from "@/app/_components";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
+import { reread } from "@/app/helper/reread";
 import type { MemberDto } from "@/lib/groups";
 
 type AssignSelectProps = {
@@ -52,7 +53,7 @@ const AssignSelect = ({
         });
         toast.success("Assignee updated");
         router.refresh();
-        queryClient.invalidateQueries({ queryKey: ["activity", issueId] });
+        reread(queryClient, ["activity", issueId]);
       } catch (error) {
         toast.error(apiErrorMessage(error));
       }

@@ -66,22 +66,22 @@ async function publish({
     })),
   ];
   try {
-    const response = await fetch(
-      `${process.env.NEXT_PUBLIC_SOCKET_URL}/publish`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${await signToken("publish")}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ messages, reconnectUsers: reconnect }),
-        signal: AbortSignal.timeout(5000),
-      }
-    );
+    // Works with and without a slash at the end of the address.
+    const url = new URL("/publish", process.env.NEXT_PUBLIC_SOCKET_URL);
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${await signToken("publish")}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ messages, reconnectUsers: reconnect }),
+      signal: AbortSignal.timeout(5000),
+    });
     if (!response.ok) {
       console.error(`Realtime publish failed: status ${response.status}`);
     }
   } catch (error) {
-    console.error(`Realtime publish failed: ${error}`);
+    // The whole error, because the reason (like ECONNREFUSED) is in its `cause`.
+    console.error("Realtime publish failed:", error);
   }
 }

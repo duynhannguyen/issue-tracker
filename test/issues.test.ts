@@ -114,9 +114,13 @@ describe("PATCH /api/issue/[id]", () => {
     expect((await reload())?.assignedToUserId).toBeNull();
   });
 
-  it("refuses an assignee from outside the group", async () => {
+  it.each([
+    ["from outside the group", () => outsider.id],
+    ["who doesn't exist", () => "nobody"],
+    ["with a NUL character", () => "a\u0000b"],
+  ])("refuses an assignee %s", async (_, assignedToUserId) => {
     signInAs(author);
-    expect(await patch({ assignedToUserId: outsider.id })).toEqual({
+    expect(await patch({ assignedToUserId: assignedToUserId() })).toEqual({
       status: 400,
       json: { error: "Assignee must be a group member" },
     });
