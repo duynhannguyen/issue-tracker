@@ -1,3 +1,13 @@
-import EditIssueFormSkeleton from "../../_components/EditIssueFormSkeleton";
+import { Skeleton } from "@/app/_components";
+import IssueFormSkeleton from "../../_components/IssueFormSkeleton";
 
-export default EditIssueFormSkeleton;
+const LoadingEditIssue = () => (
+  <div className="space-y-4">
+    <Skeleton width="8rem" />
+    <div className="panel">
+      <IssueFormSkeleton />
+    </div>
+  </div>
+);
+
+export default LoadingEditIssue;

@@ -1,21 +1,18 @@
-import { Box, Card } from "@radix-ui/themes";
 import { Skeleton } from "@/app/_components";
-const IssueDetailLoading = () => {
-  return (
-    <Box className="max-w-xl">
-      <Skeleton />
-      <div className=" flex items-center space-x-3 my-2 ">
-        <Skeleton width={"5rem"} />
-        <Skeleton width={"8rem"} />
-      </div>
-      <Card
-        className="prose "
-        mt={"4"}
-      >
-        <Skeleton count={3} />
-      </Card>
-    </Box>
-  );
-};
 
-export default IssueDetailLoading;
+const LoadingIssue = () => (
+  <div className="space-y-4">
+    <Skeleton width="8rem" />
+    <div className="grid gap-4 md:grid-cols-5">
+      <div className="panel p-5 md:col-span-4">
+        <Skeleton height="2rem" width="60%" />
+        <Skeleton count={4} />
+      </div>
+      <div className="panel self-start p-4">
+        <Skeleton count={4} height="2rem" />
+      </div>
+    </div>
+  </div>
+);
+
+export default LoadingIssue;

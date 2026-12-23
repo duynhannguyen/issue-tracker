@@ -1,6 +1,11 @@
 export { default as CustomLink } from "./CustomLink";
 export { default as ErrorMessage } from "./ErrorMessage";
-export { default as IssueStatusBadge } from "./IssueStatusBadge";
+export { default as Panel } from "./Panel";
+export { default as PriorityLabel } from "./PriorityLabel";
+export { default as StatusBadge } from "./StatusBadge";
+export { default as StatusBar } from "./StatusBar";
+export { default as StatusIcon } from "./StatusIcon";
+export { default as UserAvatar } from "./UserAvatar";
 export { default as Spinner } from "./Spinner";
 export { default as Skeleton } from "./Skeleton";
 export { default as ConfirmDialog } from "./ConfirmDialog";

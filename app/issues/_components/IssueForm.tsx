@@ -13,9 +13,15 @@ import { Controller, useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import SimpleMDE from "react-simplemde-editor";
 import { z } from "zod";
-import { ErrorMessage, IssueStatusBadge, Spinner } from "@/app/_components";
+import {
+  ErrorMessage,
+  PriorityLabel,
+  Spinner,
+  StatusBadge,
+} from "@/app/_components";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { createIssueSchema, updateIssueSchema } from "@/app/validationSchema";
+import { PRIORITIES, STATUSES } from "@/lib/labels";
 
 type IssueFormProps = { groupId: number; issue?: Issue };
 
@@ -96,7 +102,7 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
   });
 
   return (
-    <form onSubmit={onSubmit} className="max-w-xl space-y-4">
+    <form onSubmit={onSubmit} className="space-y-4 p-4">
       {error && (
         <Callout.Root color="red" role="alert">
           <Callout.Text>{error}</Callout.Text>
@@ -124,9 +130,9 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
               >
                 <Select.Trigger id={`${id}-priority`} />
                 <Select.Content>
-                  {(["HIGH", "MEDIUM", "LOW"] as const).map((priority) => (
+                  {PRIORITIES.map((priority) => (
                     <Select.Item key={priority} value={priority}>
-                      <IssueStatusBadge priority={priority} />
+                      <PriorityLabel priority={priority} />
                     </Select.Item>
                   ))}
                 </Select.Content>
@@ -148,13 +154,11 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
                 >
                   <Select.Trigger id={`${id}-status`} />
                   <Select.Content>
-                    {(["OPEN", "IN_PROGRESS", "CLOSED"] as const).map(
-                      (status) => (
-                        <Select.Item key={status} value={status}>
-                          <IssueStatusBadge status={status} />
-                        </Select.Item>
-                      )
-                    )}
+                    {STATUSES.map((status) => (
+                      <Select.Item key={status} value={status}>
+                        <StatusBadge status={status} />
+                      </Select.Item>
+                    ))}
                   </Select.Content>
                 </Select.Root>
               )}

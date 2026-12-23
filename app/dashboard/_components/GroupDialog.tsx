@@ -40,91 +40,53 @@ const GroupDialog = () => {
     }
   });
   return (
-    <div>
-      <Dialog.Root
-        open={isOpen}
-        onOpenChange={(open) => {
-          setIsOpen(open);
-          reset();
-          setSubmitError("");
-        }}
-      >
-        <Dialog.Trigger>
-          <Button
-            variant="soft"
-            className="rounded-lg font-semibold p-1 h-20 w-52 "
-          >
-            Create new group
-          </Button>
-        </Dialog.Trigger>
-        <Dialog.Content>
-          <Dialog.Title>Create Your Group</Dialog.Title>
-          <form
-            onSubmit={onSubmit}
-            className="flex flex-col gap-4"
-          >
-            <ErrorMessage>{submitError}</ErrorMessage>
-            <label>
-              <Text
-                as="div"
-                weight={"bold"}
-                size={"2"}
-                mb={"2"}
-              >
-                Group Name
-              </Text>
-              <TextField.Root
-                  defaultValue=""
-                  placeholder="Group name"
-                  {...register("groupName", { required: true })}
-                />
-            </label>
-            <ErrorMessage>{errors.groupName?.message}</ErrorMessage>
-            <label>
-              <Text
-                as="div"
-                weight={"bold"}
-                size={"2"}
-                mb={"2"}
-              >
-                Color
-              </Text>
-              <input
-                type="color"
-                className="block h-8 w-full cursor-pointer rounded"
-                {...register("color")}
-              />
-            </label>
-            <Flex
-              justify={"end"}
-              gap={"2"}
-              align={"center"}
-            >
-              <Dialog.Close>
-                <Button
-                  color="red"
-                  size={"3"}
-                  variant="soft"
-                  type="button"
-                >
-                  Cancel
-                </Button>
-              </Dialog.Close>
-
-              <Button
-                type="submit"
-                size={"3"}
-                variant="soft"
-                disabled={isCreating}
-              >
-                Create
-                {isCreating && <Spinner />}
+    <Dialog.Root
+      open={isOpen}
+      onOpenChange={(open) => {
+        setIsOpen(open);
+        reset();
+        setSubmitError("");
+      }}
+    >
+      <Dialog.Trigger>
+        <Button>New group</Button>
+      </Dialog.Trigger>
+      <Dialog.Content maxWidth="450px">
+        <Dialog.Title>New group</Dialog.Title>
+        <form onSubmit={onSubmit} className="flex flex-col gap-4">
+          <ErrorMessage>{submitError}</ErrorMessage>
+          <label>
+            <Text as="div" weight={"bold"} size={"2"} mb={"2"}>
+              Name
+            </Text>
+            <TextField.Root {...register("groupName")} />
+          </label>
+          <ErrorMessage>{errors.groupName?.message}</ErrorMessage>
+          <label>
+            <Text as="div" weight={"bold"} size={"2"} mb={"2"}>
+              Color
+            </Text>
+            <input
+              type="color"
+              className="block h-8 w-full cursor-pointer rounded"
+              {...register("color")}
+            />
+          </label>
+          <Flex justify={"end"} gap={"2"} align={"center"}>
+            <Dialog.Close>
+              <Button color="gray" variant="soft" type="button">
+                Cancel
               </Button>
-            </Flex>
-          </form>
-        </Dialog.Content>
-      </Dialog.Root>
-    </div>
+            </Dialog.Close>
+
+            <Button type="submit" disabled={isCreating}>
+              Create
+              {isCreating && <Spinner />}
+            </Button>
+          </Flex>
+        </form>
+      </Dialog.Content>
+    </Dialog.Root>
   );
 };
 

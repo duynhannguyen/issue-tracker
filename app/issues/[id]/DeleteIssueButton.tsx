@@ -12,7 +12,11 @@ const DeleteIssueButton = ({ issueId, groupId }: Props) => {
 
   return (
     <ConfirmDialog
-      trigger={<Button color="red">Delete issue</Button>}
+      trigger={
+        <Button variant="outline" color="red">
+          Delete issue
+        </Button>
+      }
       title="Delete this issue?"
       description="This can't be undone."
       confirmLabel="Delete issue"

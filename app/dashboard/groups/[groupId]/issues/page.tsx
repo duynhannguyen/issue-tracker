@@ -9,9 +9,10 @@ import {
   PAGE_SIZE,
   parseIssueQuery,
 } from "@/lib/issueQuery";
+import { countIssues, totalOf } from "@/lib/overview";
 import prisma from "@/prisma/client";
-import IssueStatusFilter from "./_components/IssueStatusFilter";
 import IssueTable from "./_components/IssueTable";
+import StatusTiles from "./_components/StatusTiles";
 
 type Props = {
   params: Promise<{ groupId: string }>;
@@ -26,13 +27,18 @@ export const metadata: Metadata = {
 const GroupIssuesPage = async ({ params, searchParams }: Props) => {
   const { group } = await guardPage(requireMembership((await params).groupId));
   const requested = parseIssueQuery(await searchParams);
-  const where = { groupId: group.id, status: requested.status };
 
-  const issueCount = await prisma.issue.count({ where });
+  const counts = await countIssues(group.id);
+  const issueCount = requested.status
+    ? counts[requested.status]
+    : totalOf(counts);
   const query = { ...requested, page: clampPage(requested.page, issueCount) };
   const issues = await prisma.issue.findMany({
-    where,
-    include: { author: { select: { name: true } } },
+    where: { groupId: group.id, status: requested.status },
+    include: {
+      author: { select: { name: true } },
+      assignedToUser: { select: { name: true, email: true, image: true } },
+    },
     // The id keeps the order stable when the sorted values are equal.
     orderBy: [{ [query.orderBy]: query.dir }, { id: "desc" }],
     skip: (query.page - 1) * PAGE_SIZE,
@@ -51,10 +57,8 @@ const GroupIssuesPage = async ({ params, searchParams }: Props) => {
 
   const listPath = `/dashboard/groups/${group.id}/issues`;
   return (
-    <Flex direction="column" gap="3">
-      <div>
-        <IssueStatusFilter query={query} />
-      </div>
+    <Flex direction="column" gap="4">
+      <StatusTiles query={query} counts={counts} />
       {issueCount === 0 ? (
         <EmptyState
           text="No issues match this filter"
@@ -82,7 +86,7 @@ const EmptyState = ({
   action: string;
   href: string;
 }) => (
-  <Flex direction="column" align="center" gap="3" py="8">
+  <Flex direction="column" align="center" gap="3" py="8" className="panel">
     <Text color="gray">{text}</Text>
     <Button asChild variant="soft">
       <Link href={href}>{action}</Link>

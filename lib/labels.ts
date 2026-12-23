@@ -11,6 +11,13 @@ export const STATUS_LABELS: Record<Status, string> = {
   CLOSED: "Closed",
 };
 
+/** Radix color names. */
+export const STATUS_COLORS = {
+  OPEN: "blue",
+  IN_PROGRESS: "violet",
+  CLOSED: "green",
+} as const satisfies Record<Status, string>;
+
 export const PRIORITY_LABELS: Record<Priority, string> = {
   HIGH: "High",
   MEDIUM: "Medium",

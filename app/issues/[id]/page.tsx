@@ -1,7 +1,7 @@
-import { Box, Flex, Grid } from "@radix-ui/themes";
+import { Box, Flex, Grid, Text } from "@radix-ui/themes";
 import type { Metadata } from "next";
-import { cache } from "react";
-import { CustomLink } from "@/app/_components";
+import { cache, type ReactNode } from "react";
+import { CustomLink, PriorityLabel, StatusBadge } from "@/app/_components";
 import MarkIssueRead from "@/app/_notifications/MarkIssueRead";
 import LiveRefresh from "@/app/_realtime/LiveRefresh";
 import LiveStatus from "@/app/_realtime/LiveStatus";
@@ -43,11 +43,22 @@ const IssueDetailPage = async ({ params }: Props) => {
       </div>
       {/* In page order the timeline comes last, so phones show the buttons
           first. Radix `sm` is Tailwind `md`. */}
-      <Grid columns={{ initial: "1", sm: "5" }} gap="5">
+      <Grid columns={{ initial: "1", sm: "5" }} gap="4">
         <Box className="min-w-0 md:col-span-4">
           <IssueDetails issue={issue} authorName={author?.name ?? "Unknown"} />
         </Box>
-        <Flex direction="column" gap="4" className="md:row-span-2">
+        <section
+          aria-label="Details"
+          className="panel flex flex-col gap-4 self-start p-4 md:row-span-2"
+        >
+          <dl className="flex gap-8 md:flex-col md:gap-4">
+            <Detail label="Status">
+              <StatusBadge status={issue.status} />
+            </Detail>
+            <Detail label="Priority">
+              <PriorityLabel priority={issue.priority} />
+            </Detail>
+          </dl>
           <AssignSelect
             issueId={issue.id}
             groupId={group.id}
@@ -58,7 +69,7 @@ const IssueDetailPage = async ({ params }: Props) => {
           {canDeleteIssue(actor, issue) && (
             <DeleteIssueButton issueId={issue.id} groupId={group.id} />
           )}
-        </Flex>
+        </section>
         <Box className="min-w-0 md:col-span-4">
           <ActivitySection
             issueId={issue.id}
@@ -71,6 +82,15 @@ const IssueDetailPage = async ({ params }: Props) => {
     </Flex>
   );
 };
+
+const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div>
+    <Text as="div" size="2" weight="bold" mb="1" asChild>
+      <dt>{label}</dt>
+    </Text>
+    <dd>{children}</dd>
+  </div>
+);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   try {

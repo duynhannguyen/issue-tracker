@@ -23,11 +23,12 @@ const onUnheard = () => {
 socket?.on("changed", onUnheard);
 socket?.on("connect", onUnheard);
 
-type Props = { groupId: number; issueId?: number };
+type Props = { groupId?: number; issueId?: number };
 
 /**
  * Reads the page again when the server says its group or issue changed. Without
- * `issueId`, every change in the group counts.
+ * `issueId`, every change in the group counts. Without `groupId`, every change
+ * in any of the user's groups counts.
  */
 const LiveRefresh = ({ groupId, issueId }: Props) => {
   const router = useRouter();
@@ -39,7 +40,7 @@ const LiveRefresh = ({ groupId, issueId }: Props) => {
     const refresh = () => {
       timer = undefined;
       router.refresh();
-      reread(queryClient, ["members", groupId]);
+      if (groupId) reread(queryClient, ["members", groupId]);
       if (issueId) reread(queryClient, ["activity", issueId]);
     };
     const refreshSoon = () => {
@@ -47,7 +48,7 @@ const LiveRefresh = ({ groupId, issueId }: Props) => {
     };
     const onChanged = (signal: ChangedSignal) => {
       const isForThisPage =
-        signal.groupId === groupId &&
+        (!groupId || signal.groupId === groupId) &&
         (!issueId || !signal.issueId || signal.issueId === issueId);
       if (isForThisPage) refreshSoon();
       else stale = true; // for another page, which may be in memory

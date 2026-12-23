@@ -13,7 +13,7 @@ import { sendInvite } from "./sendInvite";
 type Props = { groupId: number; invites: PendingInviteDto[] };
 
 const PendingInvites = ({ groupId, invites }: Props) => (
-  <ul className="divide-y rounded-lg border">
+  <ul className="divide-y">
     {invites.map((invite) => (
       <PendingInvite key={invite.id} groupId={groupId} invite={invite} />
     ))}
@@ -55,7 +55,7 @@ const PendingInvite = ({
   };
 
   return (
-    <Flex align="center" gap="3" p="3" wrap="wrap" asChild>
+    <Flex align="center" gap="3" px="4" py="3" wrap="wrap" asChild>
       <li>
         <div className="min-w-0 flex-1 basis-48">
           <Text as="div" size="2" truncate>

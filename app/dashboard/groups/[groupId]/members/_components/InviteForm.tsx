@@ -41,7 +41,7 @@ const InviteForm = ({ groupId }: { groupId: number }) => {
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="max-w-xl space-y-2">
+    <form onSubmit={onSubmit} noValidate className="max-w-xl space-y-2 p-4">
       <Text as="label" htmlFor={id} size="2">
         Email address
       </Text>

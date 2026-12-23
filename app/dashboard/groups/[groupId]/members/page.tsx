@@ -1,5 +1,6 @@
-import { Flex, Heading } from "@radix-ui/themes";
+import { Flex } from "@radix-ui/themes";
 import type { Metadata } from "next";
+import { Panel } from "@/app/_components";
 import { guardPage, requireMembership } from "@/lib/access";
 import { listMembers } from "@/lib/groups";
 import { listPendingInvitations } from "@/lib/invitations";
@@ -27,34 +28,25 @@ const MembersPage = async ({
   const invites = canManage ? await listPendingInvitations(group.id) : [];
 
   return (
-    <Flex direction="column" gap="6">
-      <section>
-        <Heading as="h2" size="3" mb="2">
-          Members ({members.length})
-        </Heading>
+    <Flex direction="column" gap="4">
+      <Panel title={`Members (${members.length})`}>
         <MemberList
           groupId={group.id}
           members={members}
           canManage={canManage}
         />
-      </section>
+      </Panel>
 
       {canManage && (
-        <section>
-          <Heading as="h2" size="3" mb="2">
-            Invite someone
-          </Heading>
+        <Panel title="Invite someone">
           <InviteForm groupId={group.id} />
-        </section>
+        </Panel>
       )}
 
       {invites.length > 0 && (
-        <section>
-          <Heading as="h2" size="3" mb="2">
-            Pending invites
-          </Heading>
+        <Panel title="Pending invites">
           <PendingInvites groupId={group.id} invites={invites} />
-        </section>
+        </Panel>
       )}
 
       {canLeaveGroup(actor) && (

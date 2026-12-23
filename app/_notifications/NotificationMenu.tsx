@@ -144,7 +144,7 @@ const NotificationMenu = () => {
           )}
           <Bell
             size={24}
-            className="hover:text-gray-400 transition-colors ease-in-out"
+            className="text-[--gray-11] transition-colors hover:text-[--gray-12]"
           />
         </button>
       </DropdownMenu.Trigger>

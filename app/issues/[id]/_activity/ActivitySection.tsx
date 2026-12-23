@@ -1,5 +1,5 @@
 "use client";
-import { Avatar, Button, Flex, Heading, Text } from "@radix-ui/themes";
+import { Button, Flex, Heading, Text } from "@radix-ui/themes";
 import {
   keepPreviousData,
   useQuery,
@@ -8,7 +8,7 @@ import {
 import axios from "axios";
 import { type ReactNode, useId, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { Skeleton } from "@/app/_components";
+import { Skeleton, UserAvatar } from "@/app/_components";
 import { reread } from "@/app/helper/reread";
 import type {
   Activity,
@@ -83,11 +83,11 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
   };
 
   return (
-    <section aria-labelledby={headingId} className="space-y-3">
+    <section aria-labelledby={headingId} className="panel space-y-3 p-4">
       <Flex justify="between" align="center" gap="3">
         <Heading
           as="h2"
-          size="4"
+          size="3"
           id={headingId}
           ref={headingRef}
           tabIndex={-1}
@@ -136,12 +136,7 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
             {!activity.hasOlder && (
               <ActivityItem
                 marker={
-                  <Avatar
-                    src={createdBy.image ?? undefined}
-                    fallback={createdBy.name[0].toUpperCase()}
-                    size="1"
-                    radius="full"
-                  />
+                  <UserAvatar name={createdBy.name} image={createdBy.image} />
                 }
                 name={createdBy.name}
                 text="created this issue"

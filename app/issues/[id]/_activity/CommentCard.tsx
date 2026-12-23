@@ -1,9 +1,9 @@
 "use client";
-import { Avatar, Button, Card, Flex, Text } from "@radix-ui/themes";
+import { Button, Card, Flex, Text } from "@radix-ui/themes";
 import axios from "axios";
 import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
-import { ConfirmDialog, Markdown, TimeAgo } from "@/app/_components";
+import { ConfirmDialog, Markdown, TimeAgo, UserAvatar } from "@/app/_components";
 import type { ActivityItem } from "@/lib/activity";
 import CommentForm from "./CommentForm";
 
@@ -63,12 +63,7 @@ const CommentCard = ({
     <Card ref={cardRef}>
       <Flex align="center" gap="2" wrap="wrap" mb="2">
         <span aria-hidden="true">
-          <Avatar
-            src={image ?? undefined}
-            fallback={name[0].toUpperCase()}
-            size="1"
-            radius="full"
-          />
+          <UserAvatar name={name} image={image} />
         </span>
         <Text size="2" color="gray" className="min-w-0 flex-1">
           <Text weight="medium" highContrast>

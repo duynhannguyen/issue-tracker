@@ -1,37 +1,32 @@
 "use client";
-import { Card, Flex } from "@radix-ui/themes";
+import { Button, Heading, Text } from "@radix-ui/themes";
 import { signIn } from "next-auth/react";
 import { FcGoogle } from "react-icons/fc";
-import React from "react";
 
-const HomePage = () => {
-  return (
-    <Card className="max-w-7xl">
-      <Flex
-        align={"center"}
-        justify={"center"}
-        gap={"2"}
-        className="w-full"
-        direction={"column"}
-      >
-        <h1 className="font-bold text-lg ">Welcome back</h1>
-        <div className="w-full">
-          <button
-            onClick={() =>
-              signIn("google", {
-                redirect: false,
-                callbackUrl: "/dashboard/groups",
-              })
-            }
-            className=" w-full flex justify-center items-center gap-2 text-sm px-4 py-2 border border-gray-200 rounded-lg hover:bg-gray-200 transition-colors "
-          >
-            <p> Sign in with Google</p>
-            <FcGoogle className="w-5 h-5" />
-          </button>
-        </div>
-      </Flex>
-    </Card>
-  );
-};
+const HomePage = () => (
+  <div className="panel mx-auto mt-10 flex max-w-md flex-col items-center gap-3 p-8 text-center">
+    <Heading size="6">Welcome to Issue Tracker</Heading>
+    <Text color="gray">
+      Report issues, assign them, and see the progress of your group live.
+    </Text>
+    <Button
+      size="3"
+      variant="surface"
+      color="gray"
+      highContrast
+      mt="3"
+      className="w-full"
+      onClick={() =>
+        signIn("google", {
+          redirect: false,
+          callbackUrl: "/dashboard/groups",
+        })
+      }
+    >
+      <FcGoogle aria-hidden size={20} />
+      Sign in with Google
+    </Button>
+  </div>
+);
 
 export default HomePage;

@@ -1,4 +1,4 @@
-import { Button, Card, Flex, Heading, Text } from "@radix-ui/themes";
+import { Button, Flex, Heading, Text } from "@radix-ui/themes";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -99,7 +99,7 @@ const Panel = ({
   text?: string;
   children: ReactNode;
 }) => (
-  <Card size="3" className="mx-auto mt-10 max-w-md">
+  <div className="panel mx-auto mt-10 max-w-md p-8">
     <Flex direction="column" align="center" gap="3">
       <Heading size="5" align="center" className="break-words max-w-full">
         {title}
@@ -113,7 +113,7 @@ const Panel = ({
         {children}
       </Flex>
     </Flex>
-  </Card>
+  </div>
 );
 
 export default InvitePage;

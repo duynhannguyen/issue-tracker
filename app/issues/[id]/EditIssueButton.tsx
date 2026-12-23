@@ -3,7 +3,7 @@ import { Button } from "@radix-ui/themes";
 import Link from "next/link";
 
 const EditIssueButton = ({ issueId }: { issueId: number }) => (
-  <Button asChild>
+  <Button asChild variant="outline" color="gray" highContrast>
     <Link href={`/issues/${issueId}/edit`}>
       <Pencil2Icon aria-hidden />
       Edit issue

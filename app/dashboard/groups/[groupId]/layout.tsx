@@ -2,6 +2,7 @@ import { Button, Flex, Heading } from "@radix-ui/themes";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import LiveRefresh from "@/app/_realtime/LiveRefresh";
+import GroupIcon from "@/app/dashboard/_components/GroupIcon";
 import { guardPage, requireMembership } from "@/lib/access";
 import GroupTabs from "./_components/GroupTabs";
 
@@ -15,13 +16,9 @@ const GroupLayout = async ({ children, params }: Props) => {
     <Flex direction="column" gap="4">
       <LiveRefresh groupId={group.id} />
       <Flex justify="between" align="center" gap="3">
-        <Flex align="center" gap="2" minWidth="0">
-          <span
-            aria-hidden
-            className="h-4 w-4 shrink-0 rounded"
-            style={{ backgroundColor: group.color }}
-          />
-          <Heading size="5" truncate>
+        <Flex align="center" gap="3" minWidth="0">
+          <GroupIcon group={group} />
+          <Heading size="6" truncate>
             {group.name}
           </Heading>
         </Flex>

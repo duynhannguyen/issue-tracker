@@ -1,14 +1,7 @@
 "use client";
 
-import { Skeleton } from "@/app/_components";
-import {
-  Avatar,
-  Box,
-  Container,
-  DropdownMenu,
-  Flex,
-  Text,
-} from "@radix-ui/themes";
+import { Skeleton, UserAvatar } from "@/app/_components";
+import { Button, Container, DropdownMenu, Flex } from "@radix-ui/themes";
 import classNames from "classnames";
 import { signIn, signOut, useSession } from "next-auth/react";
 import Link from "next/link";
@@ -19,23 +12,20 @@ import NotificationMenu from "./_notifications/NotificationMenu";
 
 const NavBar = () => {
   return (
-    <nav className=" space-x-6 border-b mb-5 px-5 py-3 ">
+    <nav
+      aria-label="Main"
+      className="border-b border-[--gray-6] bg-white px-5 py-3"
+    >
       <Container>
-        <Flex justify={"between"}>
-          <Flex
-            align={"center"}
-            gap={"3"}
-          >
-            <Link href="/">
-              {" "}
-              <FaBug />
+        <Flex justify="between" align="center" minHeight="32px">
+          <Flex align="center" gap="5">
+            <Link href="/" className="flex items-center gap-2 font-bold">
+              <FaBug aria-hidden />
+              Issue Tracker
             </Link>
             <NavLinks />
           </Flex>
-          <Flex
-            align={"center"}
-            gap={"3"}
-          >
+          <Flex align="center" gap="4">
             <NotificationMenu />
             <AuthStatus />
           </Flex>
@@ -50,17 +40,20 @@ const NavLinks = () => {
   const currentPath = usePathname();
   const links = [{ label: "Dashboard", href: "/dashboard/groups" }];
   return (
-    <ul className="flex space-x-6 ">
-      {links.map((link) => (
-        <li key={link.href}>
+    <ul className="flex space-x-6">
+      {links.map(({ label, href }) => (
+        <li key={href}>
           <Link
-            className={classNames({
-              "nav-link": true,
-              "!text-slate-300": link.href === currentPath,
-            })}
-            href={link.href}
+            aria-current={currentPath === href ? "page" : undefined}
+            className={classNames(
+              "transition-colors hover:text-[--gray-12]",
+              currentPath === href
+                ? "font-medium text-[--gray-12]"
+                : "text-[--gray-11]"
+            )}
+            href={href}
           >
-            {link.label}
+            {label}
           </Link>
         </li>
       ))}
@@ -70,11 +63,11 @@ const NavLinks = () => {
 
 const AuthStatus = () => {
   const { status, data: session } = useSession();
-  if (status === "loading") return <Skeleton width={"3rem"} />;
+  if (status === "loading")
+    return <Skeleton width="2rem" height="2rem" circle />;
   if (status === "unauthenticated")
     return (
-      <button
-        className="nav-link"
+      <Button
         onClick={() =>
           signIn("google", {
             redirect: false,
@@ -83,34 +76,26 @@ const AuthStatus = () => {
         }
       >
         Login
-      </button>
+      </Button>
     );
   return (
-    <Box>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger>
-          <Text>
-            <Avatar
-              src={session?.user.image!}
-              fallback={"?"}
-              size={"2"}
-              radius="full"
-              className="cursor-pointer "
-            />
-          </Text>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content>
-          <DropdownMenu.Label>
-            <Text size={"2"}>{session!.user?.email}</Text>
-          </DropdownMenu.Label>
-          <DropdownMenu.Item>
-            <button onClick={() => signOut({ callbackUrl: "/" })}>
-              Log out
-            </button>
-          </DropdownMenu.Item>
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
-    </Box>
+    <DropdownMenu.Root>
+      <DropdownMenu.Trigger>
+        <button type="button" aria-label="Account" className="rounded-full">
+          <UserAvatar
+            name={session?.user.name}
+            image={session?.user.image}
+            size="2"
+          />
+        </button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Content align="end">
+        <DropdownMenu.Label>{session?.user.email}</DropdownMenu.Label>
+        <DropdownMenu.Item onSelect={() => signOut({ callbackUrl: "/" })}>
+          Log out
+        </DropdownMenu.Item>
+      </DropdownMenu.Content>
+    </DropdownMenu.Root>
   );
 };
 export default NavBar;

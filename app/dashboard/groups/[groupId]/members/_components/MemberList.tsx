@@ -1,9 +1,9 @@
 "use client";
-import { Avatar, Badge, Button, Flex, Text } from "@radix-ui/themes";
+import { Badge, Button, Flex, Text } from "@radix-ui/themes";
 import axios from "axios";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
-import { ConfirmDialog } from "@/app/_components";
+import { ConfirmDialog, UserAvatar } from "@/app/_components";
 import type { MemberDto } from "@/lib/groups";
 
 type Props = { groupId: number; members: MemberDto[]; canManage: boolean };
@@ -12,18 +12,13 @@ const MemberList = ({ groupId, members, canManage }: Props) => {
   const router = useRouter();
 
   return (
-    <ul className="divide-y rounded-lg border">
+    <ul className="divide-y">
       {members.map((member) => {
         const name = member.name ?? member.email ?? "Unknown";
         return (
-          <Flex key={member.id} align="center" gap="3" p="3" asChild>
+          <Flex key={member.id} align="center" gap="3" px="4" py="3" asChild>
             <li>
-              <Avatar
-                src={member.image ?? undefined}
-                fallback={name[0].toUpperCase()}
-                size="2"
-                radius="full"
-              />
+              <UserAvatar name={name} image={member.image} size="2" />
               <div className="min-w-0 flex-1">
                 <Text as="div" size="2" weight="medium" truncate>
                   {name}

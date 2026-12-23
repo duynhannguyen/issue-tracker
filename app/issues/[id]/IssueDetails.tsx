@@ -1,23 +1,22 @@
 import type { Issue } from "@prisma/client";
-import { Card, Heading, Text } from "@radix-ui/themes";
-import { IssueStatusBadge, Markdown } from "@/app/_components";
+import { Heading, Text } from "@radix-ui/themes";
+import { Markdown, StatusBadge } from "@/app/_components";
 
 type Props = { issue: Issue; authorName: string };
 
 const IssueDetails = ({ issue, authorName }: Props) => (
-  <>
-    <Heading className="break-words">{issue.title}</Heading>
-    <div className="my-2 flex flex-wrap items-center gap-3">
-      <IssueStatusBadge status={issue.status} />
-      <IssueStatusBadge priority={issue.priority} />
+  <article className="panel space-y-3 p-5 [overflow-wrap:anywhere]">
+    <Heading>{issue.title}</Heading>
+    <div className="flex flex-wrap items-center gap-3">
+      <StatusBadge status={issue.status} />
       <Text color="gray" size="2">
         Created by {authorName}, {issue.createdAt.toDateString()}
       </Text>
     </div>
-    <Card className="prose max-w-full" mt="4">
+    <div className="prose max-w-none">
       <Markdown>{issue.description}</Markdown>
-    </Card>
-  </>
+    </div>
+  </article>
 );
 
 export default IssueDetails;

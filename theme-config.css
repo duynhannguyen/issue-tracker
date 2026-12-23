@@ -1,3 +1,8 @@
 .radix-themes {
   --default-font-family: var(--font-inter);
 }
+
+/* Only the page. Dialogs and menus have a theme of their own. */
+.radix-themes[data-is-root-theme="true"] {
+  background-color: var(--gray-3);
+}
