@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { reread } from "./reread";
 import { type ChangedSignal, socket } from "./socket";
 
 // Signals that arrive close together cause one refresh.
@@ -38,10 +39,8 @@ const LiveRefresh = ({ groupId, issueId }: Props) => {
     const refresh = () => {
       timer = undefined;
       router.refresh();
-      queryClient.invalidateQueries({ queryKey: ["members", groupId] });
-      if (issueId) {
-        queryClient.invalidateQueries({ queryKey: ["activity", issueId] });
-      }
+      reread(queryClient, ["members", groupId]);
+      if (issueId) reread(queryClient, ["activity", issueId]);
     };
     const refreshSoon = () => {
       timer ??= setTimeout(refresh, WAIT_MS);
