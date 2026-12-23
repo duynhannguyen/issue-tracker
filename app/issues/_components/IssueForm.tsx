@@ -129,7 +129,7 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
                 disabled={issue?.status === "CLOSED"}
               >
                 <Select.Trigger id={`${id}-priority`} />
-                <Select.Content>
+                <Select.Content variant="soft" color="gray">
                   {PRIORITIES.map((priority) => (
                     <Select.Item key={priority} value={priority}>
                       <PriorityLabel priority={priority} />
@@ -153,7 +153,7 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
                   onValueChange={field.onChange}
                 >
                   <Select.Trigger id={`${id}-status`} />
-                  <Select.Content>
+                  <Select.Content variant="soft" color="gray">
                     {STATUSES.map((status) => (
                       <Select.Item key={status} value={status}>
                         <StatusBadge status={status} />

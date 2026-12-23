@@ -62,9 +62,7 @@ const CommentCard = ({
   return (
     <Card ref={cardRef}>
       <Flex align="center" gap="2" wrap="wrap" mb="2">
-        <span aria-hidden="true">
-          <UserAvatar name={name} image={image} />
-        </span>
+        <UserAvatar name={name} image={image} />
         <Text size="2" color="gray" className="min-w-0 flex-1">
           <Text weight="medium" highContrast>
             {name}

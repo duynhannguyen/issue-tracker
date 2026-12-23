@@ -124,7 +124,7 @@ const Assignee = ({
   return (
     <span className="flex items-center gap-2">
       <UserAvatar name={name} image={user.image} />
-      <span className="max-w-32 truncate">{name}</span>
+      <span className="max-w-[8rem] truncate">{name}</span>
     </span>
   );
 };

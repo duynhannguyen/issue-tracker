@@ -1,4 +1,5 @@
 import type { Group } from "@prisma/client";
+import { firstLetter } from "@/app/helper/firstLetter";
 import { readableTextColor } from "@/lib/color";
 
 /** The first letter of the group on its color. */
@@ -11,8 +12,7 @@ const GroupIcon = ({ group }: { group: Pick<Group, "name" | "color"> }) => (
       color: readableTextColor(group.color),
     }}
   >
-    {/* `Array.from` keeps an emoji in one piece. */}
-    {Array.from(group.name)[0]?.toUpperCase()}
+    {firstLetter(group.name)}
   </span>
 );
 

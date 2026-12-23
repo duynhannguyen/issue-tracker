@@ -10,7 +10,7 @@ const StatusBar = ({ counts }: { counts: StatusCounts }) => (
     {STATUSES.filter((status) => counts[status] > 0).map((status) => (
       <div
         key={status}
-        className="min-w-1"
+        className="min-w-[4px]"
         style={{
           flexGrow: counts[status],
           backgroundColor: `var(--${STATUS_COLORS[status]}-9)`,

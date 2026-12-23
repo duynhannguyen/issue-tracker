@@ -1,8 +1,6 @@
 import z from "zod";
 import { MAX_ID } from "@/lib/id";
-
-const statusEnum = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
-const priorityEnum = ["HIGH", "MEDIUM", "LOW"] as const;
+import { PRIORITIES, STATUSES } from "@/lib/labels";
 
 // Postgres can't store the NUL character, so text with one is refused.
 const hasNoNul = (value: string) => !value.includes("\u0000");
@@ -18,10 +16,10 @@ const text = (label: string, max: number) =>
 
 const title = text("Title", 255);
 const description = text("Description", 65535);
-const priority = z.enum(priorityEnum, {
+const priority = z.enum(PRIORITIES, {
   errorMap: () => ({ message: "Priority must be HIGH, MEDIUM or LOW" }),
 });
-const status = z.enum(statusEnum, {
+const status = z.enum(STATUSES, {
   errorMap: () => ({ message: "Status must be OPEN, IN_PROGRESS, or CLOSED" }),
 });
 

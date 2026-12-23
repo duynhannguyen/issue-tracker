@@ -1,4 +1,4 @@
-import { Box, Flex, Grid, Text } from "@radix-ui/themes";
+import { Flex, Text } from "@radix-ui/themes";
 import type { Metadata } from "next";
 import { cache, type ReactNode } from "react";
 import { CustomLink, PriorityLabel, StatusBadge } from "@/app/_components";
@@ -42,11 +42,9 @@ const IssueDetailPage = async ({ params }: Props) => {
         </CustomLink>
       </div>
       {/* In page order the timeline comes last, so phones show the buttons
-          first. Radix `sm` is Tailwind `md`. */}
-      <Grid columns={{ initial: "1", sm: "5" }} gap="4">
-        <Box className="min-w-0 md:col-span-4">
-          <IssueDetails issue={issue} authorName={author?.name ?? "Unknown"} />
-        </Box>
+          first. */}
+      <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_13rem]">
+        <IssueDetails issue={issue} authorName={author?.name ?? "Unknown"} />
         <section
           aria-label="Details"
           className="panel flex flex-col gap-4 self-start p-4 md:row-span-2"
@@ -70,15 +68,13 @@ const IssueDetailPage = async ({ params }: Props) => {
             <DeleteIssueButton issueId={issue.id} groupId={group.id} />
           )}
         </section>
-        <Box className="min-w-0 md:col-span-4">
-          <ActivitySection
-            issueId={issue.id}
-            createdBy={createdBy}
-            createdAt={issue.createdAt.toISOString()}
-            status={<LiveStatus />}
-          />
-        </Box>
-      </Grid>
+        <ActivitySection
+          issueId={issue.id}
+          createdBy={createdBy}
+          createdAt={issue.createdAt.toISOString()}
+          status={<LiveStatus />}
+        />
+      </div>
     </Flex>
   );
 };

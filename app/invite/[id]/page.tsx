@@ -45,52 +45,52 @@ const InvitePage = async ({ params }: { params: Promise<{ id: string }> }) => {
   switch (view) {
     case "SIGNED_OUT":
       return (
-        <Panel title={`Join ${group.name}`} text={invited}>
+        <InviteCard title={`Join ${group.name}`} text={invited}>
           <SignInButton invitationId={id} label="Sign in with Google" />
-        </Panel>
+        </InviteCard>
       );
     case "WRONG_ACCOUNT":
       return (
-        <Panel
+        <InviteCard
           title="This invite is for another account"
           text={`It was sent to ${maskEmail(
             invitation.email
           )}. You are signed in as ${user?.email}.`}
         >
           <SignInButton invitationId={id} label="Switch account" />
-        </Panel>
+        </InviteCard>
       );
     case "PENDING":
       return (
-        <Panel title={`Join ${group.name}`} text={invited}>
+        <InviteCard title={`Join ${group.name}`} text={invited}>
           <AnswerButtons invitationId={id} />
-        </Panel>
+        </InviteCard>
       );
     case "ACCEPTED":
       return (
-        <Panel title={`You're already in ${group.name}`}>
+        <InviteCard title={`You're already in ${group.name}`}>
           <Button asChild>
             <Link href={`/dashboard/groups/${group.id}/issues`}>
               Open group
             </Link>
           </Button>
-        </Panel>
+        </InviteCard>
       );
     case "UNAVAILABLE":
       return (
-        <Panel
+        <InviteCard
           title="This invite is no longer available"
           text="Ask the group owner for a new one."
         >
           <Button asChild variant="soft">
             <Link href="/dashboard/groups">Go to your groups</Link>
           </Button>
-        </Panel>
+        </InviteCard>
       );
   }
 };
 
-const Panel = ({
+const InviteCard = ({
   title,
   text,
   children,

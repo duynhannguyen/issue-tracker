@@ -7,7 +7,7 @@ type CustomLinkProps = {
 };
 
 const CustomLink = ({ href, children }: CustomLinkProps) => (
-  <RadixLink asChild>
+  <RadixLink asChild color="gray" highContrast>
     <NextLink href={href}>{children}</NextLink>
   </RadixLink>
 );

@@ -1,6 +1,7 @@
+import { Heading } from "@radix-ui/themes";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { CustomLink, Panel } from "@/app/_components";
+import { CustomLink } from "@/app/_components";
 import IssueFormLoader from "@/app/issues/_components/IssueFormLoader";
 import { guardPage, requireIssue } from "@/lib/access";
 import { canEditIssue } from "@/lib/permissions";
@@ -18,9 +19,10 @@ const EditIssuePage = async ({
   return (
     <div className="space-y-4">
       <CustomLink href={`/issues/${issue.id}`}>← Back to issue</CustomLink>
-      <Panel title="Edit issue">
+      <Heading size="6">Edit issue</Heading>
+      <div className="panel">
         <IssueFormLoader groupId={issue.groupId} issue={issue} />
-      </Panel>
+      </div>
     </div>
   );
 };

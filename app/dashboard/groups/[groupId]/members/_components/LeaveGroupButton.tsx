@@ -13,7 +13,7 @@ const LeaveGroupButton = ({ groupId, groupName, userId }: Props) => {
   return (
     <ConfirmDialog
       trigger={
-        <Button variant="soft" color="red">
+        <Button variant="outline" color="red">
           Leave group
         </Button>
       }
