@@ -1,9 +1,12 @@
 # Issue Tracker
 
 Track issues in groups. People join a group by invitation, and what they can do
-there depends on their role.
+there depends on their role. Members comment on issues, see each change in a
+history, and get their own notifications. Group and issue pages update by
+themselves.
 
-Built with Next.js 16, React 19, Radix Themes, NextAuth, Prisma and Postgres.
+Built with Next.js 16, React 19, Radix Themes, NextAuth, Prisma, Postgres and
+Socket.IO.
 
 ## Run it on your machine
 
@@ -42,6 +45,83 @@ The app runs at http://localhost:3000.
 `cat` work too. In the browser's developer tools, add it as a cookie for
 `localhost`, and open the app. The script only works with a local database.
 
+## Live updates
+
+Live updates need a second, small server:
+[issue-tracker-socket-server](https://github.com/duynhannguyen/issue-tracker-socket-server).
+To run both on your machine:
+
+1. Get the server and install its packages. It needs Node 22.
+
+   ```bash
+   git clone https://github.com/duynhannguyen/issue-tracker-socket-server.git
+   cd issue-tracker-socket-server
+   npm install
+   ```
+
+2. Copy its `.env.example` to `.env`. Set `SOCKET_SECRET` to a random text of at
+   least 32 characters.
+3. Put the same `SOCKET_SECRET` in the app's `.env`.
+   `NEXT_PUBLIC_SOCKET_URL=http://localhost:3001` is already there.
+4. Run `npm run dev` in the server's folder, and restart the app.
+
+The server's `npm run dev` reads its own `.env`. Its `npm start` does not,
+because a host sets the variables itself.
+
+An issue page says "Live" when it is connected. Open one issue in two windows and
+comment in one of them. If a page stays on "Connecting…", check that the server
+runs and that both secrets are the same.
+
+When `SOCKET_SECRET` or `NEXT_PUBLIC_SOCKET_URL` is empty in the app, live
+updates are off. Everything else still works.
+
+## How a change reaches other people
+
+Ben closes issue 12. Ana wrote it and has it open. Ben is assigned to it.
+
+```mermaid
+sequenceDiagram
+    participant Ben as Ben's browser
+    participant App
+    participant DB as Postgres
+    participant Socket as Socket server
+    participant Ana as Ana's browser
+
+    Ben->>App: PATCH /api/issue/12
+    App->>DB: One transaction: lock the issue, check Ben's rights,<br/>save, add history and notifications
+    DB-->>App: Committed
+    App-->>Ben: 200
+    App->>Socket: after(): POST /publish, ids only
+    Socket-->>Ana: "changed" {groupId: 3, issueId: 12}
+    Socket-->>Ana: "notified" {}
+    Ana->>App: Read the page, activity and notifications again
+    App->>DB: Check that Ana is a member, then read
+    App-->>Ana: The new data
+```
+
+The app publishes after it has answered Ben. If the socket server is down or
+asleep, the app logs the error and Ben notices nothing. A browser reads the data
+again each time it connects, so a lost signal does no harm.
+
+To connect, a browser asks the app for a ticket. The ticket lives for one minute
+and lists the user's groups. The server puts the connection in one room for each
+group and one for the user. A browser can't choose a room. When someone's groups
+change, the app asks the server to disconnect them, and they come back with a new
+ticket.
+
+### Why the socket carries only ids
+
+A signal says which issue changed, not what changed. The browser then reads
+through the app, where [`lib/access.ts`](lib/access.ts) checks permissions as it
+does for any request. So:
+
+- The permission rules live in one place. The socket server has no database and
+  knows no rules.
+- Issue and comment text never passes through the second server.
+- Someone who has just been removed from a group can't read anything through a
+  signal. At worst they learn that an issue number changed. If the request to
+  disconnect them was lost, that lasts 30 minutes at most.
+
 ## Test it
 
 Create `.env.test.local`:
@@ -68,6 +148,9 @@ database whose name ends in `_test`.
 | See the group, its members and issues; create issues | Yes | Yes |
 | Edit an issue or change its status | Any issue | Issues they created or are assigned to |
 | Assign or delete an issue | Any issue | Issues they created |
+| Read and write comments | Yes | Yes |
+| Edit a comment | Their own | Their own |
+| Delete a comment | Any comment | Their own |
 | Invite and remove people | Yes | No |
 | Leave the group | No | Yes |
 
