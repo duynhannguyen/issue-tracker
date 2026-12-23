@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { CustomLink } from "@/app/_components";
 import MarkIssueRead from "@/app/_notifications/MarkIssueRead";
+import LiveRefresh from "@/app/_realtime/LiveRefresh";
+import LiveStatus from "@/app/_realtime/LiveStatus";
 import { AccessError, guardPage, requireIssue } from "@/lib/access";
 import { nameOf } from "@/lib/activity";
 import { canAssignIssue, canDeleteIssue, canEditIssue } from "@/lib/permissions";
@@ -33,6 +35,7 @@ const IssueDetailPage = async ({ params }: Props) => {
   return (
     <Flex direction="column" gap="4">
       <MarkIssueRead issueId={issue.id} />
+      <LiveRefresh groupId={group.id} issueId={issue.id} />
       <div>
         <CustomLink href={`/dashboard/groups/${group.id}/issues`}>
           {`← ${group.name}`}
@@ -61,6 +64,7 @@ const IssueDetailPage = async ({ params }: Props) => {
             issueId={issue.id}
             createdBy={createdBy}
             createdAt={issue.createdAt.toISOString()}
+            status={<LiveStatus />}
           />
         </Box>
       </Grid>

@@ -7,31 +7,97 @@ import {
   Text,
   VisuallyHidden,
 } from "@radix-ui/themes";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import classNames from "classnames";
 import { Bell } from "lucide-react";
 import { useSession } from "next-auth/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import { Skeleton, TimeAgo } from "@/app/_components";
+import { socket } from "@/app/_realtime/socket";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { notificationText } from "@/lib/labels";
-import type { NotificationList } from "@/lib/notifications";
+import type { NotificationDto, NotificationList } from "@/lib/notifications";
+import { newestUnseen } from "./newestUnseen";
+
+/** A toast that links to the issue, unless the user is looking at it. */
+const announce = (notification: NotificationDto) => {
+  const { id, issueId } = notification;
+  const href = `/issues/${issueId}`;
+  const isOnScreen =
+    window.location.pathname === href && document.visibilityState === "visible";
+  if (isOnScreen) return;
+  const toastId = `notification-${id}`;
+  toast(
+    <Link
+      href={href}
+      onClick={() => toast.dismiss(toastId)}
+      className="min-w-0 underline [overflow-wrap:anywhere]"
+    >
+      {notificationText(notification)}
+    </Link>,
+    // Longer than usual, and at the bottom so that it doesn't cover the bell.
+    { id: toastId, duration: 8000, position: "bottom-right" }
+  );
+};
 
 const NotificationMenu = () => {
   const router = useRouter();
   const menuRef = useRef<HTMLDivElement>(null);
   const { data: session, status } = useSession();
   const userId = session?.user.id;
+  const queryClient = useQueryClient();
+  // Set by `notified`, until the next list has arrived.
+  const hasNews = useRef(false);
   const { data, isPending, isError, errorUpdateCount, refetch } =
     useQuery<NotificationList>({
       queryKey: ["notifications", userId],
-      queryFn: () => axios.get("/api/noti").then((res) => res.data),
+      // With `signal`, a cancelled load stops here and can't announce anything.
+      queryFn: async ({ queryKey, signal }) => {
+        const { data: list } = await axios.get<NotificationList>("/api/noti", {
+          signal,
+        });
+        if (hasNews.current) {
+          hasNews.current = false;
+          // Still the list from before this load.
+          const previous =
+            queryClient.getQueryData<NotificationList>(queryKey);
+          const news = newestUnseen(
+            previous?.notifications,
+            list.notifications
+          );
+          if (news) announce(news);
+        }
+        return list;
+      },
       staleTime: 60 * 1000,
       enabled: !!userId,
     });
+
+  useEffect(() => {
+    if (!userId) return;
+    const queryKey = ["notifications", userId];
+    const reload = async () => {
+      // A load that is already running would bring back the old list.
+      await queryClient.cancelQueries({ queryKey });
+      await queryClient.invalidateQueries({ queryKey });
+    };
+    const onNotified = () => {
+      hasNews.current = true;
+      reload();
+    };
+
+    // After a connect too: signals sent while we were away are lost.
+    socket?.on("connect", reload);
+    socket?.on("notified", onNotified);
+    return () => {
+      socket?.off("connect", reload);
+      socket?.off("notified", onNotified);
+    };
+  }, [userId, queryClient]);
 
   const markRead = async (body: { issueId: number } | { all: true }) => {
     try {

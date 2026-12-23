@@ -1,6 +1,7 @@
 import { Button, Flex, Heading } from "@radix-ui/themes";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import LiveRefresh from "@/app/_realtime/LiveRefresh";
 import { guardPage, requireMembership } from "@/lib/access";
 import GroupTabs from "./_components/GroupTabs";
 
@@ -12,6 +13,7 @@ const GroupLayout = async ({ children, params }: Props) => {
 
   return (
     <Flex direction="column" gap="4">
+      <LiveRefresh groupId={group.id} />
       <Flex justify="between" align="center" gap="3">
         <Flex align="center" gap="2" minWidth="0">
           <span

@@ -8,6 +8,7 @@ import NavBar from "./NavBar";
 import { Container, Theme } from "@radix-ui/themes";
 import AuthProvider from "./auth/Provider";
 import QueryClientProvider from "./QueryClientProvider";
+import RealtimeProvider from "./_realtime/RealtimeProvider";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 
@@ -29,15 +30,17 @@ export default function RootLayout({
       <body className={inter.variable}>
         <AuthProvider>
           <QueryClientProvider>
-            <Theme
-              accentColor="amber"
-              grayColor="gray"
-            >
-              <NavBar />
-              <main className="p-5">
-                <Container>{children}</Container>
-              </main>
-            </Theme>
+            <RealtimeProvider>
+              <Theme
+                accentColor="amber"
+                grayColor="gray"
+              >
+                <NavBar />
+                <main className="p-5">
+                  <Container>{children}</Container>
+                </main>
+              </Theme>
+            </RealtimeProvider>
           </QueryClientProvider>
         </AuthProvider>
       </body>

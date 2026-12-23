@@ -3,6 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import axios from "axios";
 import { useEffect } from "react";
+import { socket } from "@/app/_realtime/socket";
 
 /** Marks this issue's notifications as read while its page is on screen. */
 const MarkIssueRead = ({ issueId }: { issueId: number }) => {
@@ -25,7 +26,15 @@ const MarkIssueRead = ({ issueId }: { issueId: number }) => {
 
     markRead();
     document.addEventListener("visibilitychange", markRead);
-    return () => document.removeEventListener("visibilitychange", markRead);
+    // News that arrives while the page is open has been seen too. After a
+    // connect there may be some that had no signal.
+    socket?.on("notified", markRead);
+    socket?.on("connect", markRead);
+    return () => {
+      document.removeEventListener("visibilitychange", markRead);
+      socket?.off("notified", markRead);
+      socket?.off("connect", markRead);
+    };
   }, [issueId, queryClient]);
 
   return null;
