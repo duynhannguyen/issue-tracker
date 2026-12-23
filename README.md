@@ -101,7 +101,10 @@ sequenceDiagram
 
 The app publishes after it has answered Ben. If the socket server is down or
 asleep, the app logs the error and Ben notices nothing. A browser reads the data
-again each time it connects, so a lost signal does no harm.
+again each time it connects, so a signal lost while nobody was connected does no
+harm. If one publish fails while Ana is connected, her page stays old and still
+says "Live", until the next signal for that page or her next reconnect, which
+comes after 30 minutes at most.
 
 To connect, a browser asks the app for a ticket. The ticket lives for one minute
 and lists the user's groups. The server puts the connection in one room for each
