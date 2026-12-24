@@ -95,6 +95,10 @@ export async function seedDemo(
         update: { name: "Demo" },
       });
 
+      // Lock the demo groups first. A visitor who adds an issue at this moment
+      // then waits, and cannot break the foreign key while we delete.
+      await tx.$queryRaw`SELECT "id" FROM "Group" WHERE "creatorId" = ${demo.id} FOR UPDATE`;
+
       // The demo user row stays, so open sessions stay valid. Everything that
       // ties it to a login or to a real group goes, so no one keeps access
       // between two resets.

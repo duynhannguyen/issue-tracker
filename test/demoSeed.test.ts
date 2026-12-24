@@ -146,6 +146,40 @@ describe("seedDemo", () => {
     expect(await prisma.group.findUnique({ where: { id: group.id } })).not.toBeNull();
   });
 
+  test("a visitor adding issues during a reset cannot make it fail", async () => {
+    await seedDemo(prisma);
+    const demo = await prisma.user.findUniqueOrThrow({
+      where: { email: DEMO_EMAIL },
+    });
+    let stop = false;
+    const writers = Array.from({ length: 4 }, async () => {
+      while (!stop) {
+        const group = await prisma.group.findFirst({
+          where: { name: DEMO_GROUP_NAME },
+        });
+        if (!group) continue;
+        // Fails when the reset has just removed the group. That is fine.
+        await prisma.issue
+          .create({
+            data: {
+              title: "Spam",
+              description: "x",
+              groupId: group.id,
+              authorId: demo.id,
+            },
+          })
+          .catch(() => {});
+      }
+    });
+
+    try {
+      for (let i = 0; i < 5; i++) await seedDemo(prisma);
+    } finally {
+      stop = true;
+      await Promise.all(writers);
+    }
+  });
+
   test("removes what a visitor added", async () => {
     await seedDemo(prisma);
     const group = await demoGroup();

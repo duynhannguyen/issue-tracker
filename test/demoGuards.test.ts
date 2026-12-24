@@ -48,6 +48,17 @@ describe("a login cannot be linked to the demo user", () => {
   });
 });
 
+describe("Google sign-in with a leftover demo cookie", () => {
+  test("the adapter does not return the demo user, but returns others", async () => {
+    await seedDemo(prisma);
+    const demo = await demoUser();
+    const ana = await createUser("ana");
+
+    expect(await authOptions.adapter!.getUser!(demo.id)).toBeNull();
+    expect((await authOptions.adapter!.getUser!(ana.id))?.id).toBe(ana.id);
+  });
+});
+
 describe("turning the demo off", () => {
   test("ends a demo session, and leaves other sessions alone", async () => {
     await seedDemo(prisma);

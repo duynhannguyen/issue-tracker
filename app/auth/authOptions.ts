@@ -10,6 +10,13 @@ const baseAdapter: Adapter = PrismaAdapter(prisma);
 const authOptions: NextAuthOptions = {
   adapter: {
     ...baseAdapter,
+    // NextAuth calls this when it signs someone in who has an old session
+    // cookie. With no demo user here, a leftover demo cookie cannot take over a
+    // Google sign-in.
+    async getUser(id: string) {
+      const user = await baseAdapter.getUser!(id);
+      return isDemoUser(user) ? null : user;
+    },
     // A visitor who is signed in as the demo user and then uses Google would
     // otherwise link that Google login to the shared demo user.
     async linkAccount(account: AdapterAccount) {

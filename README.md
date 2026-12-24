@@ -12,7 +12,7 @@ Socket.IO.
 
 ## Live demo
 
-**<LIVE_URL>**
+**https://issue-tracker-rose.vercel.app**
 
 Click *Try the demo*. No account needed. The data resets every day, and the demo
 user cannot send invitations or create groups.
@@ -73,7 +73,9 @@ teammates, comments and history). Run it again to start from a clean demo. Add
 
 On production, `DEMO_ENABLED=true` turns the demo on. A daily Vercel Cron job
 (`vercel.json`) calls `/api/cron/demo-reset` with `CRON_SECRET` and builds the
-demo again. Turning `DEMO_ENABLED` off ends every demo session.
+demo again. To turn the demo off, set `DEMO_ENABLED` to `false` and redeploy.
+Vercel gives new values only to new deployments. After that, every demo session
+ends. Old deployments keep the old value, so protect or remove them.
 
 ### Try it with several accounts
 
@@ -160,6 +162,27 @@ does for any request. So:
 - Someone who has just been removed from a group can't read anything through a
   signal. At worst they learn that an issue number changed. If the request to
   disconnect them was lost, that lasts 30 minutes at most.
+
+## Why these choices
+
+- **NextAuth, with my own permission code.** Sign-in is a solved problem, so a
+  library does it. Who may do what is the heart of the app, so it lives in two
+  small files I can explain line by line:
+  [`lib/permissions.ts`](lib/permissions.ts) and [`lib/access.ts`](lib/access.ts).
+- **Prisma and Postgres.** The data is relational: groups, members, issues,
+  comments, history. Prisma gives typed queries, and migrations are plain SQL
+  files in git.
+- **Radix Themes and Tailwind.** Radix gives accessible parts (menus, selects)
+  and light and dark colors. Tailwind adds the layout. Every color is a Radix
+  token, so dark mode needs no second set of colors.
+- **`@hello-pangea/dnd` for the board.** Drag and drop with the keyboard and
+  screen readers is hard to write well. The library does it. The app only saves
+  the new status through the same API as any other edit.
+- **Socket.IO in a separate server.** Vercel does not keep connections open. The
+  small server holds them and carries only ids, as the section above explains.
+- **A demo user on the real database.** One shared account and a daily reset
+  cost far less than a second deployment. The limits (no invites, no new groups)
+  protect real people.
 
 ## Test it
 
