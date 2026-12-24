@@ -25,7 +25,6 @@ model Issue {
   belongToGroup    Group          @relation("belongToGroup", fields: [groupId], references: [id])
   assignedToUser   User?          @relation("assignedToIssuesId", fields: [assignedToUserId], references: [id])
   assignedToUserId String?        @db.VarChar(255)
-  IssueNoti        IssueNoti[]    @relation("IssueId")
   comments         Comment[]
   changes          IssueChange[]
   notifications    Notification[]
@@ -110,34 +109,6 @@ enum Priority {
   LOW
 }
 
-enum IssueAction {
-  CREATE
-  UPDATE
-  DELETE
-  CHANGE
-}
-
-enum EventKind {
-  ISSUE
-  ACCOUNT
-}
-
-model IssueNoti {
-  id         Int         @id @default(autoincrement())
-  action     IssueAction
-  eventKind  EventKind
-  content    String
-  priority   Priority
-  status     Status
-  time       DateTime
-  userId     String      @db.VarChar(255)
-  idOfUser   User        @relation("IssueUserId", fields: [userId], references: [id])
-  issueId    Int
-  idOfIssue  Issue       @relation("IssueId", fields: [issueId], references: [id], onDelete: Cascade)
-  markAsRead Boolean     @default(false)
-  receiver   String      @default("ALL")
-}
-
 model Comment {
   id            Int            @id @default(autoincrement())
   issueId       Int
@@ -210,7 +181,6 @@ model User {
   sessions        Session[]
   assignedIssues  Issue[]          @relation("assignedToIssuesId")
   createdIssues   Issue[]          @relation("createdIssues")
-  notis           IssueNoti[]      @relation("IssueUserId")
   groups          Group[]          @relation("creator")
   memberships     GroupMember[]
   sentInvitations Invitation[]
