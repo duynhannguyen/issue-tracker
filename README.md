@@ -1,5 +1,7 @@
 # Issue Tracker
 
+[![CI](https://github.com/duynhannguyen/issue-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/duynhannguyen/issue-tracker/actions/workflows/ci.yml)
+
 Track issues in groups. People join a group by invitation, and what they can do
 there depends on their role. Members comment on issues, see each change in a
 history, and get their own notifications. Group and issue pages update by
@@ -7,6 +9,30 @@ themselves.
 
 Built with Next.js 16, React 19, Radix Themes, NextAuth, Prisma, Postgres and
 Socket.IO.
+
+## Live demo
+
+**https://issue-tracker-rose.vercel.app**
+
+Click *Try the demo*. No account needed. The data resets every day, and the demo
+user cannot send invitations or create groups.
+
+![The issue list](docs/screenshots/list.png)
+
+![The board, with drag and drop](docs/screenshots/board.png)
+
+![The board in dark mode](docs/screenshots/board-dark.png)
+
+![An issue with its history and comments](docs/screenshots/issue.png)
+
+## What it does
+
+- Groups, with an owner and members. People join by invitation.
+- Issues with status, priority and an assignee. A list with search and filters,
+  and a board with drag and drop.
+- Comments, a history of every change, and notifications for each person.
+- Pages update by themselves when someone else makes a change.
+- Light and dark theme.
 
 ## Run it on your machine
 
@@ -38,6 +64,18 @@ You need Node 20.9 or newer, and Docker.
    ```
 
 The app runs at http://localhost:3000.
+
+### The demo data
+
+`npm run db:seed` fills the local database with the demo group (36 issues, two
+teammates, comments and history). Run it again to start from a clean demo. Add
+`DEMO_ENABLED=true` to `.env.development.local` to get the *Try the demo* button.
+
+On production, `DEMO_ENABLED=true` turns the demo on. A daily Vercel Cron job
+(`vercel.json`) calls `/api/cron/demo-reset` with `CRON_SECRET` and builds the
+demo again. To turn the demo off, set `DEMO_ENABLED` to `false` and redeploy.
+Vercel gives new values only to new deployments. After that, every demo session
+ends. Old deployments keep the old value, so protect or remove them.
 
 ### Try it with several accounts
 
@@ -125,6 +163,27 @@ does for any request. So:
   signal. At worst they learn that an issue number changed. If the request to
   disconnect them was lost, that lasts 30 minutes at most.
 
+## Why these choices
+
+- **NextAuth, with my own permission code.** Sign-in is a solved problem, so a
+  library does it. Who may do what is the heart of the app, so it lives in two
+  small files I can explain line by line:
+  [`lib/permissions.ts`](lib/permissions.ts) and [`lib/access.ts`](lib/access.ts).
+- **Prisma and Postgres.** The data is relational: groups, members, issues,
+  comments, history. Prisma gives typed queries, and migrations are plain SQL
+  files in git.
+- **Radix Themes and Tailwind.** Radix gives accessible parts (menus, selects)
+  and light and dark colors. Tailwind adds the layout. Every color is a Radix
+  token, so dark mode needs no second set of colors.
+- **`@hello-pangea/dnd` for the board.** Drag and drop with the keyboard and
+  screen readers is hard to write well. The library does it. The app only saves
+  the new status through the same API as any other edit.
+- **Socket.IO in a separate server.** Vercel does not keep connections open. The
+  small server holds them and carries only ids, as the section above explains.
+- **A demo user on the real database.** One shared account and a daily reset
+  cost far less than a second deployment. The limits (no invites, no new groups)
+  protect real people.
+
 ## Test it
 
 Create `.env.test.local`:
@@ -139,7 +198,13 @@ Then run:
 npm test
 npm run typecheck
 npm run lint
+npm run e2e
 ```
+
+`npm test` runs the unit and database tests (vitest). `npm run e2e` builds the
+app and runs the browser tests (Playwright) on port 3100 against the same test
+database. The first time, run `npx playwright install chromium`. GitHub Actions
+runs all of this on every push and pull request.
 
 The tests delete all rows in that database. They only run against a local
 database whose name ends in `_test`.

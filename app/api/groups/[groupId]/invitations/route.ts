@@ -12,6 +12,7 @@ import {
   normalizeEmail,
   RESEND_COOLDOWN_MS,
 } from "@/lib/invitations";
+import { isDemoUser } from "@/lib/demo";
 import { canManageMembers } from "@/lib/permissions";
 import prisma from "@/prisma/client";
 
@@ -37,7 +38,13 @@ export const GET = apiRoute<Context>(async (_req, { params }) => {
 /** Invites someone, or sends the same invite again with a new end date. */
 export const POST = apiRoute<Context>(async (req, { params }) => {
   const { user, group } = await requireOwner(params);
+  if (isDemoUser(user)) {
+    throw new AccessError(403, "Invites are turned off in the demo.");
+  }
   const { email } = inviteMemberSchema.parse(await req.json());
+  if (isDemoUser({ email })) {
+    throw new AccessError(403, "This address cannot be invited.");
+  }
   const now = new Date();
 
   const sent = {

@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: issue_tracker_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+
+    # Dummy values only. No real secret belongs in this file.
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/issue_tracker_test
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/issue_tracker_test
+      DIRECT_URL: postgresql://postgres:postgres@127.0.0.1:5432/issue_tracker_test
+      NEXTAUTH_SECRET: ci-secret-of-at-least-32-letters-long
+      NEXTAUTH_URL: http://localhost:3100
+      GOOGLE_CLIENT_ID: ci
+      GOOGLE_CLIENT_SECRET: ci
+      NEXT_PUBLIC_URL: http://localhost:3100
+      NEXT_PUBLIC_SOCKET_URL: http://localhost:3001
+      SOCKET_SECRET: ci-socket-secret-of-32-letters!!!
+      DEMO_ENABLED: "true"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run lint
+
+      - run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - run: npm run build
+
+      - run: npx playwright install --with-deps chromium
+
+      # The app is built already, so run Playwright and not `npm run e2e`.
+      - name: E2E tests
+        run: npx playwright test
+
+      - name: Keep the Playwright report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
