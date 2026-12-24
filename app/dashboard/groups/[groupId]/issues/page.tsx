@@ -6,13 +6,16 @@ import { guardPage, requireMembership } from "@/lib/access";
 import {
   clampPage,
   issueQueryString,
+  issueWhere,
   PAGE_SIZE,
   parseIssueQuery,
 } from "@/lib/issueQuery";
 import { countIssues, totalOf } from "@/lib/overview";
 import prisma from "@/prisma/client";
 import IssueTable from "./_components/IssueTable";
+import SearchBox from "./_components/SearchBox";
 import StatusTiles from "./_components/StatusTiles";
+import ViewSwitch from "./_components/ViewSwitch";
 
 type Props = {
   params: Promise<{ groupId: string }>;
@@ -28,13 +31,13 @@ const GroupIssuesPage = async ({ params, searchParams }: Props) => {
   const { group } = await guardPage(requireMembership((await params).groupId));
   const requested = parseIssueQuery(await searchParams);
 
-  const counts = await countIssues(group.id);
+  const counts = await countIssues(group.id, requested.q);
   const issueCount = requested.status
     ? counts[requested.status]
     : totalOf(counts);
   const query = { ...requested, page: clampPage(requested.page, issueCount) };
   const issues = await prisma.issue.findMany({
-    where: { groupId: group.id, status: requested.status },
+    where: issueWhere(group.id, { status: requested.status, q: requested.q }),
     include: {
       author: { select: { name: true } },
       assignedToUser: { select: { name: true, email: true, image: true } },
@@ -45,7 +48,11 @@ const GroupIssuesPage = async ({ params, searchParams }: Props) => {
     take: PAGE_SIZE,
   });
 
-  if (issueCount === 0 && !query.status) {
+  // With a search, `counts` only has the matches, so ask for the whole group.
+  const groupTotal = query.q
+    ? totalOf(await countIssues(group.id))
+    : totalOf(counts);
+  if (groupTotal === 0) {
     return (
       <EmptyState
         text="No issues yet"
@@ -58,13 +65,24 @@ const GroupIssuesPage = async ({ params, searchParams }: Props) => {
   const listPath = `/dashboard/groups/${group.id}/issues`;
   return (
     <Flex direction="column" gap="4">
+      <Flex justify="between" align="center" gap="3" wrap="wrap">
+        <SearchBox query={query} action={listPath} />
+        <ViewSwitch query={query} />
+      </Flex>
       <StatusTiles query={query} counts={counts} />
       {issueCount === 0 ? (
         <EmptyState
-          text="No issues match this filter"
-          action="Clear filter"
+          text={
+            query.q ? "No issues match this search" : "No issues match this filter"
+          }
+          action={query.q ? "Clear search" : "Clear filter"}
           href={
-            listPath + issueQueryString(query, { status: undefined, page: 1 })
+            listPath +
+            issueQueryString(query, {
+              status: query.q ? query.status : undefined,
+              q: undefined,
+              page: 1,
+            })
           }
         />
       ) : (
