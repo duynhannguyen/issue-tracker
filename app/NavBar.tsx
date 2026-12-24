@@ -20,9 +20,13 @@ const NavBar = () => {
       <Container>
         <Flex justify="between" align="center" minHeight="32px">
           <Flex align="center" gap="5">
-            <Link href="/" className="flex items-center gap-2 font-bold">
+            <Link
+              href="/"
+              aria-label="Issue Tracker"
+              className="flex items-center gap-2 font-bold"
+            >
               <FaBug aria-hidden />
-              Issue Tracker
+              <span className="hidden sm:inline">Issue Tracker</span>
             </Link>
             <NavLinks />
           </Flex>
