@@ -1,11 +1,24 @@
 import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import prisma from "@/prisma/client";
-import { demoEnabled } from "@/lib/demo";
+import { demoEnabled, isDemoUser } from "@/lib/demo";
 import { demoProvider } from "./demoProvider";
 import { NextAuthOptions } from "next-auth";
+const baseAdapter = PrismaAdapter(prisma);
+
 const authOptions: NextAuthOptions = {
-  adapter: PrismaAdapter(prisma),
+  adapter: {
+    ...baseAdapter,
+    // A visitor who is signed in as the demo user and then uses Google would
+    // otherwise link that Google login to the shared demo user.
+    async linkAccount(account) {
+      const user = await baseAdapter.getUser!(account.userId);
+      if (isDemoUser(user)) {
+        throw new Error("A login cannot be linked to the demo user");
+      }
+      return baseAdapter.linkAccount!(account);
+    },
+  },
   providers: [
     Google({
       clientId: process.env.GOOGLE_CLIENT_ID!,

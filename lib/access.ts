@@ -6,6 +6,7 @@ import { cache } from "react";
 import { ZodError } from "zod";
 import authOptions from "@/app/auth/authOptions";
 import prisma from "@/prisma/client";
+import { demoEnabled, isDemoUser } from "./demo";
 import { parseId } from "./id";
 import type { Actor } from "./permissions";
 
@@ -26,10 +27,13 @@ export { parseId };
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return null;
-  return prisma.user.findUnique({
+  const user = await prisma.user.findUnique({
     where: { id: session.user.id },
     select: { id: true, name: true, email: true, image: true },
   });
+  // Turning the demo off also ends every demo session.
+  if (isDemoUser(user) && !demoEnabled()) return null;
+  return user;
 });
 
 export async function requireUser(): Promise<CurrentUser> {

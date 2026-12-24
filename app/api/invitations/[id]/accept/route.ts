@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { apiRoute, requireUser } from "@/lib/access";
+import { AccessError, apiRoute, requireUser } from "@/lib/access";
+import { isDemoUser } from "@/lib/demo";
 import { inviteGone, requireInvitationFor } from "@/lib/invitations";
 import { signal } from "@/lib/realtime";
 import prisma from "@/prisma/client";
@@ -8,6 +9,9 @@ type Context = { params: Promise<{ id: string }> };
 
 export const POST = apiRoute<Context>(async (_req, { params }) => {
   const user = await requireUser();
+  if (isDemoUser(user)) {
+    throw new AccessError(403, "Invites are turned off in the demo.");
+  }
   const { id, groupId } = await requireInvitationFor(user, (await params).id);
   const key = { groupId_userId: { groupId, userId: user.id } };
   const now = new Date();

@@ -42,6 +42,9 @@ export const POST = apiRoute<Context>(async (req, { params }) => {
     throw new AccessError(403, "Invites are turned off in the demo.");
   }
   const { email } = inviteMemberSchema.parse(await req.json());
+  if (isDemoUser({ email })) {
+    throw new AccessError(403, "This address cannot be invited.");
+  }
   const now = new Date();
 
   const sent = {

@@ -1,5 +1,5 @@
 import type { User } from "@prisma/client";
-import { beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { POST as INVITE } from "@/app/api/groups/[groupId]/invitations/route";
 import { POST as CREATE_GROUP } from "@/app/api/groups/route";
 import { DEMO_EMAIL, DEMO_GROUP_NAME } from "@/lib/demo";
@@ -10,8 +10,11 @@ import { call, createGroup, createUser, resetDb, signInAs } from "./helpers";
 
 vi.mock("@/lib/invitationEmail", () => ({ sendInvitationEmail: vi.fn() }));
 
+afterEach(() => vi.unstubAllEnvs());
+
 beforeEach(async () => {
   await resetDb();
+  vi.stubEnv("DEMO_ENABLED", "true");
   vi.mocked(sendInvitationEmail).mockReset().mockResolvedValue(undefined);
 });
 
