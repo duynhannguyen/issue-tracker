@@ -18,7 +18,7 @@ const Panel = ({ title, aside, children }: Props) => {
         justify="between"
         align="center"
         gap="3"
-        className="border-b px-4 py-3"
+        className="border-b border-[--gray-6] px-4 py-3"
       >
         <Heading as="h2" size="3" id={headingId}>
           {title}

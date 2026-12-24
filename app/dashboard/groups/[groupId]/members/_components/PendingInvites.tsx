@@ -13,7 +13,7 @@ import { sendInvite } from "./sendInvite";
 type Props = { groupId: number; invites: PendingInviteDto[] };
 
 const PendingInvites = ({ groupId, invites }: Props) => (
-  <ul className="divide-y">
+  <ul className="divide-y divide-[--gray-6]">
     {invites.map((invite) => (
       <PendingInvite key={invite.id} groupId={groupId} invite={invite} />
     ))}

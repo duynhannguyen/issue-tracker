@@ -9,29 +9,44 @@ import { usePathname } from "next/navigation";
 import { Toaster } from "react-hot-toast";
 import { FaBug } from "react-icons/fa6";
 import NotificationMenu from "./_notifications/NotificationMenu";
+import ThemeToggle from "./ThemeToggle";
 
 const NavBar = () => {
   return (
     <nav
       aria-label="Main"
-      className="border-b border-[--gray-6] bg-white px-5 py-3"
+      className="border-b border-[--gray-6] bg-[--color-panel-solid] px-5 py-3"
     >
       <Container>
         <Flex justify="between" align="center" minHeight="32px">
           <Flex align="center" gap="5">
-            <Link href="/" className="flex items-center gap-2 font-bold">
+            <Link
+              href="/"
+              aria-label="Issue Tracker"
+              className="flex items-center gap-2 font-bold"
+            >
               <FaBug aria-hidden />
-              Issue Tracker
+              <span className="hidden sm:inline">Issue Tracker</span>
             </Link>
             <NavLinks />
           </Flex>
           <Flex align="center" gap="4">
+            <ThemeToggle />
             <NotificationMenu />
             <AuthStatus />
           </Flex>
         </Flex>
       </Container>
-      <Toaster position="top-right" />
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: "var(--color-panel-solid)",
+            color: "var(--gray-12)",
+            border: "1px solid var(--gray-6)",
+          },
+        }}
+      />
     </nav>
   );
 };

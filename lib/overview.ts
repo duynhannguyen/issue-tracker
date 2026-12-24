@@ -1,5 +1,6 @@
 import type { Group, Issue, Prisma, Status } from "@prisma/client";
 import prisma from "@/prisma/client";
+import { issueWhere } from "./issueQuery";
 
 export type StatusCounts = Record<Status, number>;
 
@@ -26,10 +27,14 @@ const noIssues = (): StatusCounts => ({ OPEN: 0, IN_PROGRESS: 0, CLOSED: 0 });
 export const totalOf = (counts: StatusCounts): number =>
   counts.OPEN + counts.IN_PROGRESS + counts.CLOSED;
 
-export async function countIssues(groupId: number): Promise<StatusCounts> {
+/** `q` counts only the issues that match the search text. */
+export async function countIssues(
+  groupId: number,
+  q?: string
+): Promise<StatusCounts> {
   const rows = await prisma.issue.groupBy({
     by: ["status"],
-    where: { groupId },
+    where: issueWhere(groupId, { q }),
     _count: true,
   });
   const counts = noIssues();

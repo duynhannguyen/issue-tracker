@@ -6,6 +6,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import NavBar from "./NavBar";
 import { Container, Theme } from "@radix-ui/themes";
+import { ThemeProvider } from "next-themes";
 import AuthProvider from "./auth/Provider";
 import QueryClientProvider from "./QueryClientProvider";
 import RealtimeProvider from "./_realtime/RealtimeProvider";
@@ -31,15 +32,23 @@ export default function RootLayout({
         <AuthProvider>
           <QueryClientProvider>
             <RealtimeProvider>
-              <Theme
-                accentColor="amber"
-                grayColor="slate"
+              <ThemeProvider
+                attribute="class"
+                defaultTheme="system"
+                enableSystem
+                disableTransitionOnChange
               >
-                <NavBar />
-                <main className="p-5">
-                  <Container>{children}</Container>
-                </main>
-              </Theme>
+                <Theme
+                  appearance="inherit"
+                  accentColor="amber"
+                  grayColor="slate"
+                >
+                  <NavBar />
+                  <main className="p-5">
+                    <Container>{children}</Container>
+                  </main>
+                </Theme>
+              </ThemeProvider>
             </RealtimeProvider>
           </QueryClientProvider>
         </AuthProvider>
