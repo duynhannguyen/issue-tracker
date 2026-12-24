@@ -1,6 +1,6 @@
 # Board, search and dark mode: design
 
-Part 3 of the roadmap, second half. Draft of 2026-12-24, waiting for approval.
+Part 3 of the roadmap, second half. Approved on 2026-12-24.
 The first half is `2026-12-23-ui-design.md`, which left these three out.
 
 ## Problem

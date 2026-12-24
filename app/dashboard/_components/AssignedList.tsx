@@ -21,7 +21,7 @@ const AssignedList = ({ issues, count }: Props) => (
         Nothing to do. Issues that people assign to you show up here.
       </Text>
     ) : (
-      <ul className="divide-y">
+      <ul className="divide-y divide-[--gray-6]">
         {issues.map((issue) => (
           <li key={issue.id}>
             <Link

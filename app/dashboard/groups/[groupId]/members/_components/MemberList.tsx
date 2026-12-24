@@ -12,7 +12,7 @@ const MemberList = ({ groupId, members, canManage }: Props) => {
   const router = useRouter();
 
   return (
-    <ul className="divide-y">
+    <ul className="divide-y divide-[--gray-6]">
       {members.map((member) => {
         const name = member.name ?? member.email ?? "Unknown";
         return (

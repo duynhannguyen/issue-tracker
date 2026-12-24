@@ -22,3 +22,22 @@ it("uses theme tokens, not fixed white or black, in the app", () => {
   );
   expect(offenders).toEqual([]);
 });
+
+// Tailwind's default border color is light gray, which shows in dark mode.
+const BORDER_WITHOUT_COLOR =
+  /(\bdivide-[xy]\b|\bborder(-[tblrxy])?(?=[\s"'`]))/;
+const HAS_THEME_COLOR = /(border|divide)-\[/;
+
+it("gives every border and divider a theme color", () => {
+  const offenders = sourceFiles("app").flatMap((file) =>
+    readFileSync(file, "utf8")
+      .split("\n")
+      .map((line, i) => ({ line, at: `${file}:${i + 1}` }))
+      .filter(
+        ({ line }) =>
+          BORDER_WITHOUT_COLOR.test(line) && !HAS_THEME_COLOR.test(line)
+      )
+      .map(({ at }) => at)
+  );
+  expect(offenders).toEqual([]);
+});
