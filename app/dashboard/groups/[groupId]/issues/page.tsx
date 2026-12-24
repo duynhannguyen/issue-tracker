@@ -3,8 +3,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import Pagination from "@/app/_components/Pagination";
 import { guardPage, requireMembership } from "@/lib/access";
+import { getBoard } from "@/lib/board";
 import {
   clampPage,
+  type IssueListQuery,
   issueQueryString,
   issueWhere,
   PAGE_SIZE,
@@ -12,6 +14,7 @@ import {
 } from "@/lib/issueQuery";
 import { countIssues, totalOf } from "@/lib/overview";
 import prisma from "@/prisma/client";
+import Board from "./_components/Board";
 import IssueTable from "./_components/IssueTable";
 import SearchBox from "./_components/SearchBox";
 import StatusTiles from "./_components/StatusTiles";
@@ -28,10 +31,45 @@ export const metadata: Metadata = {
 };
 
 const GroupIssuesPage = async ({ params, searchParams }: Props) => {
-  const { group } = await guardPage(requireMembership((await params).groupId));
+  const { group, actor } = await guardPage(
+    requireMembership((await params).groupId)
+  );
   const requested = parseIssueQuery(await searchParams);
 
+  const listPath = `/dashboard/groups/${group.id}/issues`;
   const counts = await countIssues(group.id, requested.q);
+  // With a search, `counts` only has the matches, so ask for the whole group.
+  const groupTotal = requested.q
+    ? totalOf(await countIssues(group.id))
+    : totalOf(counts);
+  if (groupTotal === 0) {
+    return (
+      <EmptyState
+        text="No issues yet"
+        action="Create the first issue"
+        href={`/dashboard/groups/${group.id}/issues/new`}
+      />
+    );
+  }
+
+  if (requested.view === "board") {
+    const columns = await getBoard(group.id, actor, requested.q);
+    return (
+      <Flex direction="column" gap="4">
+        <Toolbar query={requested} listPath={listPath} />
+        {totalOf(counts) === 0 ? (
+          <EmptyState
+            text="No issues match this search"
+            action="Clear search"
+            href={listPath + issueQueryString(requested, { q: undefined })}
+          />
+        ) : (
+          <Board columns={columns} query={requested} />
+        )}
+      </Flex>
+    );
+  }
+
   const issueCount = requested.status
     ? counts[requested.status]
     : totalOf(counts);
@@ -48,27 +86,9 @@ const GroupIssuesPage = async ({ params, searchParams }: Props) => {
     take: PAGE_SIZE,
   });
 
-  // With a search, `counts` only has the matches, so ask for the whole group.
-  const groupTotal = query.q
-    ? totalOf(await countIssues(group.id))
-    : totalOf(counts);
-  if (groupTotal === 0) {
-    return (
-      <EmptyState
-        text="No issues yet"
-        action="Create the first issue"
-        href={`/dashboard/groups/${group.id}/issues/new`}
-      />
-    );
-  }
-
-  const listPath = `/dashboard/groups/${group.id}/issues`;
   return (
     <Flex direction="column" gap="4">
-      <Flex justify="between" align="center" gap="3" wrap="wrap">
-        <SearchBox query={query} action={listPath} />
-        <ViewSwitch query={query} />
-      </Flex>
+      <Toolbar query={query} listPath={listPath} />
       <StatusTiles query={query} counts={counts} />
       {issueCount === 0 ? (
         <EmptyState
@@ -94,6 +114,19 @@ const GroupIssuesPage = async ({ params, searchParams }: Props) => {
     </Flex>
   );
 };
+
+const Toolbar = ({
+  query,
+  listPath,
+}: {
+  query: IssueListQuery;
+  listPath: string;
+}) => (
+  <Flex justify="between" align="center" gap="3" wrap="wrap">
+    <SearchBox query={query} action={listPath} />
+    <ViewSwitch query={query} />
+  </Flex>
+);
 
 const EmptyState = ({
   text,
