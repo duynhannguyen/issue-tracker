@@ -17,7 +17,8 @@
     "db:seed": "node --env-file=.env --env-file=.env.development.local --import tsx scripts/seed.mts",
     "db:login": "node --env-file=.env --env-file=.env.development.local scripts/dev-login.mjs",
     "postinstall": "prisma generate",
-    "e2e": "next build && playwright test"
+    "e2e": "next build && playwright test",
+    "screenshots": "node --import tsx scripts/screenshots.mts"
   },
   "dependencies": {
     "@hello-pangea/dnd": "^18.0.1",

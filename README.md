@@ -1,5 +1,7 @@
 # Issue Tracker
 
+[![CI](https://github.com/duynhannguyen/issue-tracker/actions/workflows/ci.yml/badge.svg)](https://github.com/duynhannguyen/issue-tracker/actions/workflows/ci.yml)
+
 Track issues in groups. People join a group by invitation, and what they can do
 there depends on their role. Members comment on issues, see each change in a
 history, and get their own notifications. Group and issue pages update by
@@ -7,6 +9,30 @@ themselves.
 
 Built with Next.js 16, React 19, Radix Themes, NextAuth, Prisma, Postgres and
 Socket.IO.
+
+## Live demo
+
+**<LIVE_URL>**
+
+Click *Try the demo*. No account needed. The data resets every day, and the demo
+user cannot send invitations or create groups.
+
+![The issue list](docs/screenshots/list.png)
+
+![The board, with drag and drop](docs/screenshots/board.png)
+
+![The board in dark mode](docs/screenshots/board-dark.png)
+
+![An issue with its history and comments](docs/screenshots/issue.png)
+
+## What it does
+
+- Groups, with an owner and members. People join by invitation.
+- Issues with status, priority and an assignee. A list with search and filters,
+  and a board with drag and drop.
+- Comments, a history of every change, and notifications for each person.
+- Pages update by themselves when someone else makes a change.
+- Light and dark theme.
 
 ## Run it on your machine
 
@@ -38,6 +64,16 @@ You need Node 20.9 or newer, and Docker.
    ```
 
 The app runs at http://localhost:3000.
+
+### The demo data
+
+`npm run db:seed` fills the local database with the demo group (36 issues, two
+teammates, comments and history). Run it again to start from a clean demo. Add
+`DEMO_ENABLED=true` to `.env.development.local` to get the *Try the demo* button.
+
+On production, `DEMO_ENABLED=true` turns the demo on. A daily Vercel Cron job
+(`vercel.json`) calls `/api/cron/demo-reset` with `CRON_SECRET` and builds the
+demo again. Turning `DEMO_ENABLED` off ends every demo session.
 
 ### Try it with several accounts
 
@@ -139,7 +175,13 @@ Then run:
 npm test
 npm run typecheck
 npm run lint
+npm run e2e
 ```
+
+`npm test` runs the unit and database tests (vitest). `npm run e2e` builds the
+app and runs the browser tests (Playwright) on port 3100 against the same test
+database. The first time, run `npx playwright install chromium`. GitHub Actions
+runs all of this on every push and pull request.
 
 The tests delete all rows in that database. They only run against a local
 database whose name ends in `_test`.

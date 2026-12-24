@@ -70,12 +70,6 @@ On Safari 17 the **Sign in** button does not react to a click.
 // The click handler never runs when this check fails.
 if (!window.crypto?.randomUUID) return;
 \`\`\`
-
-| Browser | Works |
-| --- | --- |
-| Chrome | yes |
-| Firefox | yes |
-| Safari 17 | no |
 `;
 
 const COMMENTS = [
