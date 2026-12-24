@@ -1,0 +1,228 @@
+// Builds the demo data. The same function runs for the local database
+// (`npm run db:seed`), the E2E tests and the daily reset on production.
+// It imports no `@/` alias, so `tsx` can run it from a script.
+import type { PrismaClient } from "@prisma/client";
+import {
+  DEMO_EMAIL,
+  DEMO_GROUP_NAME,
+  FAKE_EMAIL_DOMAIN,
+} from "./demo";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
+const PRIORITIES = ["HIGH", "MEDIUM", "LOW"] as const;
+
+const TITLES = [
+  "Login button does nothing on Safari",
+  "Add dark mode to the settings page",
+  "Export issues to CSV",
+  "Fix typo on the pricing page",
+  "Users stay on the login page after a wrong password",
+  "Search is slow with more than 1,000 issues",
+  "Add keyboard shortcuts for the board",
+  "Upgrade to the latest Node LTS",
+  "Email notifications arrive twice",
+  "Sort the member list by role",
+  "Add a favicon for the dark theme",
+  "Remember me option on the login form",
+  "Show the assignee avatar on cards",
+  "Comment box loses text on refresh",
+  "Write the contributor guide",
+  "Improve the empty state of the issue list",
+  "Add a rate limit to the invite endpoint",
+  "Mobile menu overlaps the page title",
+  "Document the permission rules",
+  "Priority badge has low contrast in light mode",
+  "Show a clear error when login fails",
+  "Add pagination to the notification list",
+  "Cache the group list on the server",
+  "Fix 500 error on empty search",
+  "Make the table header sticky",
+  "Add a confirm step before removing a member",
+  "Translate error messages to Vietnamese",
+  "Drag and drop lags with 30 cards",
+  "Add an assigned to me filter",
+  "Slow first load on the dashboard",
+  "Show relative time on comments",
+  "Remove unused dependencies",
+  "Add tests for the invite flow",
+  "Highlight search matches in titles",
+  "Fix wrong count in the status tiles",
+  "Add a short tour for new users",
+];
+
+const LONG_DESCRIPTION = `## What happens
+
+On Safari 17 the **Sign in** button does not react to a click.
+
+## Steps to reproduce
+
+1. Open the home page in Safari.
+2. Click the sign in button.
+3. Nothing happens and the console shows an error.
+
+## What we tried
+
+- Clearing the cache: no change.
+- Another browser: works in Chrome and Firefox.
+
+\`\`\`ts
+// The click handler never runs when this check fails.
+if (!window.crypto?.randomUUID) return;
+\`\`\`
+
+| Browser | Works |
+| --- | --- |
+| Chrome | yes |
+| Firefox | yes |
+| Safari 17 | no |
+`;
+
+const COMMENTS = [
+  "I can reproduce this on my machine too.",
+  "Looks like a small fix. I will take it this week.",
+  "Can we add a test for this before we close it?",
+  "Moved to in progress. The first draft is ready for review.",
+  "Thanks, this works for me now.",
+  "I think this also affects the mobile layout.",
+  "Added more details to the description.",
+  "Not urgent, but it would be nice to have.",
+];
+
+export async function seedDemo(
+  prisma: PrismaClient,
+  now: Date = new Date()
+): Promise<{ groupId: number; issueCount: number }> {
+  return prisma.$transaction(
+    async (tx) => {
+      const demo = await tx.user.upsert({
+        where: { email: DEMO_EMAIL },
+        create: { name: "Demo", email: DEMO_EMAIL },
+        update: { name: "Demo" },
+      });
+
+      // The schema does not cascade every relation, so delete in this order.
+      await tx.issue.deleteMany({
+        where: { belongToGroup: { creatorId: demo.id } },
+      });
+      await tx.group.deleteMany({ where: { creatorId: demo.id } });
+      await tx.user.deleteMany({
+        where: { email: { endsWith: FAKE_EMAIL_DOMAIN } },
+      });
+
+      const mai = await tx.user.create({
+        data: { name: "Mai Tran", email: `mai${FAKE_EMAIL_DOMAIN}` },
+      });
+      const long = await tx.user.create({
+        data: { name: "Long Pham", email: `long${FAKE_EMAIL_DOMAIN}` },
+      });
+      const people = [demo, mai, long];
+
+      const group = await tx.group.create({
+        data: {
+          name: DEMO_GROUP_NAME,
+          creatorId: demo.id,
+          members: {
+            create: [
+              { userId: demo.id, role: "OWNER" },
+              { userId: mai.id },
+              { userId: long.id },
+            ],
+          },
+        },
+      });
+
+      const daysAgo = (days: number) =>
+        new Date(now.getTime() - days * DAY_MS);
+
+      await tx.issue.createMany({
+        data: TITLES.map((title, i) => ({
+          title,
+          description:
+            i === 0
+              ? LONG_DESCRIPTION
+              : `Reported by the team. See the comments for details (${i + 1}).`,
+          groupId: group.id,
+          status: STATUSES[i % 3],
+          priority: PRIORITIES[Math.floor(i / 3) % 3],
+          authorId: people[(i + 1) % 3].id,
+          assignedToUserId:
+            i % 5 === 4 ? null : people[Math.floor(i / 2) % 3].id,
+          createdAt: daysAgo(14 - (i * 13) / TITLES.length),
+        })),
+      });
+      const issues = await tx.issue.findMany({
+        where: { groupId: group.id },
+        orderBy: { id: "asc" },
+      });
+
+      // Comments on every 4th issue, written by the two teammates.
+      const commented = issues.filter((_, i) => i % 4 === 0);
+      await tx.comment.createMany({
+        data: commented.map((issue, k) => ({
+          issueId: issue.id,
+          authorId: people[1 + (k % 2)].id,
+          body: COMMENTS[k % COMMENTS.length],
+          createdAt: new Date(issue.createdAt.getTime() + DAY_MS / 2),
+        })),
+      });
+
+      // History on issues 1, 5, 9, ...: a status change or a new assignee.
+      const changed = issues.filter((_, i) => i % 4 === 1);
+      await tx.issueChange.createMany({
+        data: changed.map((issue, k) => {
+          const actorId = people[1 + (k % 2)].id;
+          const createdAt = new Date(issue.createdAt.getTime() + DAY_MS);
+          return k % 2 === 0
+            ? {
+                issueId: issue.id,
+                actorId,
+                field: "STATUS" as const,
+                oldValue: "OPEN",
+                newValue: issue.status === "OPEN" ? "IN_PROGRESS" : issue.status,
+                createdAt,
+              }
+            : {
+                issueId: issue.id,
+                actorId,
+                field: "ASSIGNEE" as const,
+                oldValue: null,
+                newValue: issue.assignedToUserId,
+                createdAt,
+              };
+        }),
+      });
+
+      // Three unread notifications for the demo user: two comments, one change.
+      const inGroup = { issue: { groupId: group.id } };
+      const comments = await tx.comment.findMany({
+        where: inGroup,
+        orderBy: { id: "asc" },
+        take: 2,
+      });
+      const firstChange = await tx.issueChange.findFirstOrThrow({
+        where: inGroup,
+        orderBy: { id: "asc" },
+      });
+      await tx.notification.createMany({
+        data: [
+          ...comments.map((c) => ({
+            recipientId: demo.id,
+            issueId: c.issueId,
+            commentId: c.id,
+            createdAt: now,
+          })),
+          {
+            recipientId: demo.id,
+            issueId: firstChange.issueId,
+            changeId: firstChange.id,
+            createdAt: now,
+          },
+        ],
+      });
+
+      return { groupId: group.id, issueCount: issues.length };
+    },
+    { timeout: 30_000, maxWait: 10_000 }
+  );
+}

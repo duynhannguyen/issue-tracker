@@ -14,6 +14,7 @@
     "test": "vitest run",
     "db:up": "docker compose up -d --wait",
     "db:deploy": "node --env-file=.env.development.local node_modules/prisma/build/index.js migrate deploy",
+    "db:seed": "node --env-file=.env --env-file=.env.development.local --import tsx scripts/seed.mts",
     "db:login": "node --env-file=.env --env-file=.env.development.local scripts/dev-login.mjs",
     "postinstall": "prisma generate"
   },
@@ -62,6 +63,7 @@
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
     "react-email": "3.0.7",
+    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "vite": "^8.4.5",
     "vitest": "^5.1.2"
