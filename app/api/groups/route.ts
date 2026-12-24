@@ -2,6 +2,7 @@ import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { createGroupSchema } from "@/app/validationSchema";
 import { AccessError, apiRoute, requireUser } from "@/lib/access";
+import { isDemoUser } from "@/lib/demo";
 import { listMyGroups } from "@/lib/groups";
 import { signal } from "@/lib/realtime";
 import prisma from "@/prisma/client";
@@ -13,6 +14,9 @@ export const GET = apiRoute(async () => {
 
 export const POST = apiRoute(async (req) => {
   const user = await requireUser();
+  if (isDemoUser(user)) {
+    throw new AccessError(403, "New groups are turned off in the demo.");
+  }
   const { groupName, color } = createGroupSchema.parse(await req.json());
 
   try {
