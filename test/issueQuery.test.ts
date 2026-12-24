@@ -50,6 +50,17 @@ describe("search and view in the query", () => {
     expect(parseIssueQuery({ q: "x".repeat(150) }).q).toHaveLength(100);
   });
 
+  it("drops the NUL letter, which Postgres cannot search for", () => {
+    expect(parseIssueQuery({ q: "lo\u0000gin" }).q).toBe("login");
+    expect(parseIssueQuery({ q: "\u0000" }).q).toBeUndefined();
+  });
+
+  it("does not cut a letter made of two code units in half", () => {
+    const q = parseIssueQuery({ q: "😀".repeat(150) }).q!;
+    expect(Array.from(q)).toHaveLength(100);
+    expect(q).toBe("😀".repeat(100));
+  });
+
   it("reads the board view and falls back to the list", () => {
     expect(parseIssueQuery({ view: "board" }).view).toBe("board");
     expect(parseIssueQuery({ view: "grid" }).view).toBe("list");

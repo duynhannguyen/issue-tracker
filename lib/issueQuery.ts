@@ -44,8 +44,13 @@ export function parseIssueQuery(
   };
 }
 
+// Postgres cannot search for the NUL letter, and it would answer with an error.
 const searchText = (text: string): string | undefined =>
-  text.trim().slice(0, MAX_SEARCH_LENGTH).trim() || undefined;
+  // `Array.from` counts letters, not code units, so no letter is cut in half.
+  Array.from(text.replaceAll("\u0000", "").trim())
+    .slice(0, MAX_SEARCH_LENGTH)
+    .join("")
+    .trim() || undefined;
 
 /** The link to the same list with `change` applied. Empty for the default list. */
 export function issueQueryString(
