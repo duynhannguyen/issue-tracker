@@ -9,12 +9,13 @@ import { usePathname } from "next/navigation";
 import { Toaster } from "react-hot-toast";
 import { FaBug } from "react-icons/fa6";
 import NotificationMenu from "./_notifications/NotificationMenu";
+import ThemeToggle from "./ThemeToggle";
 
 const NavBar = () => {
   return (
     <nav
       aria-label="Main"
-      className="border-b border-[--gray-6] bg-white px-5 py-3"
+      className="border-b border-[--gray-6] bg-[--color-panel-solid] px-5 py-3"
     >
       <Container>
         <Flex justify="between" align="center" minHeight="32px">
@@ -26,6 +27,7 @@ const NavBar = () => {
             <NavLinks />
           </Flex>
           <Flex align="center" gap="4">
+            <ThemeToggle />
             <NotificationMenu />
             <AuthStatus />
           </Flex>

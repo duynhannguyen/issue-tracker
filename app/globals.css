@@ -4,6 +4,6 @@
 @layer components {
   /* A section that stands out from the gray page. */
   .panel {
-    @apply rounded-[10px] border border-[--gray-6] bg-white shadow-sm;
+    @apply rounded-[10px] border border-[--gray-6] bg-[--color-panel-solid] shadow-sm;
   }
 }
