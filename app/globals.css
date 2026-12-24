@@ -7,3 +7,40 @@
     @apply rounded-[10px] border border-[--gray-6] bg-[--color-panel-solid] shadow-sm;
   }
 }
+
+/* EasyMDE brings its own light colors. In dark mode it uses the theme's. */
+.dark .EasyMDEContainer .CodeMirror {
+  background: var(--color-surface);
+  color: var(--gray-12);
+  border-color: var(--gray-7);
+}
+.dark .EasyMDEContainer .CodeMirror-cursor {
+  border-left-color: var(--gray-12);
+}
+.dark .EasyMDEContainer .CodeMirror-selected,
+.dark .EasyMDEContainer .CodeMirror-focused .CodeMirror-selected {
+  background: var(--accent-5);
+}
+.dark .EasyMDEContainer .editor-toolbar {
+  background: var(--color-panel-solid);
+  border-color: var(--gray-7);
+}
+.dark .EasyMDEContainer .editor-toolbar button {
+  color: var(--gray-12);
+}
+.dark .EasyMDEContainer .editor-toolbar button:hover,
+.dark .EasyMDEContainer .editor-toolbar button.active {
+  background: var(--gray-4);
+  border-color: var(--gray-7);
+}
+.dark .EasyMDEContainer .editor-toolbar i.separator {
+  border-color: var(--gray-7);
+}
+.dark .EasyMDEContainer .editor-preview,
+.dark .EasyMDEContainer .editor-preview-side {
+  background: var(--color-panel-solid);
+  color: var(--gray-12);
+}
+.dark .EasyMDEContainer .editor-statusbar {
+  color: var(--gray-11);
+}

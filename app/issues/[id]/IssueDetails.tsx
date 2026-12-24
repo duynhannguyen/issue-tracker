@@ -13,7 +13,7 @@ const IssueDetails = ({ issue, authorName }: Props) => (
         Created by {authorName}, {issue.createdAt.toDateString()}
       </Text>
     </div>
-    <div className="prose max-w-none">
+    <div className="prose max-w-none dark:prose-invert">
       <Markdown>{issue.description}</Markdown>
     </div>
   </article>

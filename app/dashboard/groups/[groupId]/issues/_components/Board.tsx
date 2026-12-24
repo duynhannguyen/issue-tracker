@@ -26,7 +26,7 @@ type Props = { columns: BoardColumn[]; query: IssueListQuery };
 /** One column for each status. A card dragged to another column changes its status. */
 const Board = ({ columns, query }: Props) => {
   const router = useRouter();
-  const [isSaving, startSaving] = useTransition();
+  const [, startSaving] = useTransition();
   // The moved card while saving, then whatever the server says again.
   const [shown, showMove] = useOptimistic(
     columns,
@@ -80,12 +80,7 @@ const Board = ({ columns, query }: Props) => {
                   )}
                 >
                   {column.issues.map((issue, index) => (
-                    <Card
-                      key={issue.id}
-                      issue={issue}
-                      index={index}
-                      isLocked={isSaving}
-                    />
+                    <Card key={issue.id} issue={issue} index={index} />
                   ))}
                   {provided.placeholder}
                   {column.total === 0 && (
@@ -125,21 +120,13 @@ const Board = ({ columns, query }: Props) => {
   );
 };
 
-const Card = ({
-  issue,
-  index,
-  isLocked,
-}: {
-  issue: BoardIssue;
-  index: number;
-  isLocked: boolean;
-}) => {
+const Card = ({ issue, index }: { issue: BoardIssue; index: number }) => {
   const name = issue.assignee && (issue.assignee.name ?? issue.assignee.email);
   return (
     <Draggable
       draggableId={String(issue.id)}
       index={index}
-      isDragDisabled={!issue.canMove || isLocked}
+      isDragDisabled={!issue.canMove}
     >
       {(provided, snapshot) => (
         <li

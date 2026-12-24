@@ -33,7 +33,16 @@ const NavBar = () => {
           </Flex>
         </Flex>
       </Container>
-      <Toaster position="top-right" />
+      <Toaster
+        position="top-right"
+        toastOptions={{
+          style: {
+            background: "var(--color-panel-solid)",
+            color: "var(--gray-12)",
+            border: "1px solid var(--gray-6)",
+          },
+        }}
+      />
     </nav>
   );
 };

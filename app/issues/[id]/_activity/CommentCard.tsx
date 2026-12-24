@@ -128,7 +128,7 @@ const CommentCard = ({
           }}
         />
       ) : (
-        <div className="prose prose-sm max-w-none">
+        <div className="prose prose-sm max-w-none dark:prose-invert">
           <Markdown>{comment.body}</Markdown>
         </div>
       )}
