@@ -1,6 +1,8 @@
 import Google from "next-auth/providers/google";
 import { PrismaAdapter } from "@next-auth/prisma-adapter";
 import prisma from "@/prisma/client";
+import { demoEnabled } from "@/lib/demo";
+import { demoProvider } from "./demoProvider";
 import { NextAuthOptions } from "next-auth";
 const authOptions: NextAuthOptions = {
   adapter: PrismaAdapter(prisma),
@@ -9,6 +11,7 @@ const authOptions: NextAuthOptions = {
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
     }),
+    ...(demoEnabled() ? [demoProvider()] : []),
   ],
 
   session: {

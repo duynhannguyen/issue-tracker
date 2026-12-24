@@ -108,6 +108,44 @@ describe("seedDemo", () => {
     expect(notifications.every((n) => n.issue.groupId !== group.id)).toBe(true);
   });
 
+  test("removes links the demo user has to real groups and logins", async () => {
+    await seedDemo(prisma);
+    const demo = await prisma.user.findUniqueOrThrow({
+      where: { email: DEMO_EMAIL },
+    });
+    const ana = await createUser("ana");
+    const group = await createGroup(ana, [demo]);
+    await prisma.invitation.create({
+      data: {
+        groupId: group.id,
+        email: DEMO_EMAIL,
+        invitedById: ana.id,
+        expiresAt: new Date(Date.now() + 1000 * 60),
+        lastSentAt: new Date(),
+      },
+    });
+    await prisma.account.create({
+      data: {
+        userId: demo.id,
+        type: "oauth",
+        provider: "google",
+        providerAccountId: "abc",
+      },
+    });
+
+    await seedDemo(prisma);
+
+    expect(
+      await prisma.groupMember.count({
+        where: { groupId: group.id, userId: demo.id },
+      })
+    ).toBe(0);
+    expect(await prisma.invitation.count({ where: { email: DEMO_EMAIL } })).toBe(0);
+    expect(await prisma.account.count({ where: { userId: demo.id } })).toBe(0);
+    // Ana and her group are still there.
+    expect(await prisma.group.findUnique({ where: { id: group.id } })).not.toBeNull();
+  });
+
   test("removes what a visitor added", async () => {
     await seedDemo(prisma);
     const group = await demoGroup();

@@ -101,6 +101,21 @@ export async function seedDemo(
         update: { name: "Demo" },
       });
 
+      // The demo user row stays, so open sessions stay valid. Everything that
+      // ties it to a login or to a real group goes, so no one keeps access
+      // between two resets.
+      await tx.account.deleteMany({ where: { userId: demo.id } });
+      await tx.session.deleteMany({ where: { userId: demo.id } });
+      await tx.invitation.deleteMany({ where: { email: DEMO_EMAIL } });
+      await tx.groupMember.deleteMany({ where: { userId: demo.id } });
+      await tx.notification.deleteMany({ where: { recipientId: demo.id } });
+      await tx.comment.deleteMany({ where: { authorId: demo.id } });
+      await tx.issueChange.deleteMany({ where: { actorId: demo.id } });
+      await tx.issue.updateMany({
+        where: { assignedToUserId: demo.id },
+        data: { assignedToUserId: null },
+      });
+
       // The schema does not cascade every relation, so delete in this order.
       await tx.issue.deleteMany({
         where: { belongToGroup: { creatorId: demo.id } },
