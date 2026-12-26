@@ -107,6 +107,7 @@ export async function seedDemo(
       await tx.invitation.deleteMany({ where: { email: DEMO_EMAIL } });
       await tx.groupMember.deleteMany({ where: { userId: demo.id } });
       await tx.notification.deleteMany({ where: { recipientId: demo.id } });
+      await tx.commentReaction.deleteMany({ where: { userId: demo.id } });
       await tx.comment.deleteMany({ where: { authorId: demo.id } });
       await tx.issueChange.deleteMany({ where: { actorId: demo.id } });
       await tx.issue.updateMany({
@@ -233,6 +234,46 @@ export async function seedDemo(
           },
         ],
       });
+
+      const sampleReactions: {
+        commentId: number;
+        userId: string;
+        emoji: string;
+        createdAt: Date;
+      }[] = [];
+      if (comments[0]) {
+        sampleReactions.push(
+          {
+            commentId: comments[0].id,
+            userId: demo.id,
+            emoji: "👍",
+            createdAt: now,
+          },
+          {
+            commentId: comments[0].id,
+            userId: mai.id,
+            emoji: "👍",
+            createdAt: new Date(now.getTime() + 1000),
+          },
+          {
+            commentId: comments[0].id,
+            userId: long.id,
+            emoji: "👀",
+            createdAt: new Date(now.getTime() + 2000),
+          }
+        );
+      }
+      if (comments[1]) {
+        sampleReactions.push({
+          commentId: comments[1].id,
+          userId: demo.id,
+          emoji: "🎉",
+          createdAt: now,
+        });
+      }
+      if (sampleReactions.length > 0) {
+        await tx.commentReaction.createMany({ data: sampleReactions });
+      }
 
       return { groupId: group.id, issueCount: issues.length };
     },

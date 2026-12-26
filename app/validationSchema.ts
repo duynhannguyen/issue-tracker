@@ -1,6 +1,7 @@
 import z from "zod";
 import { MAX_ID } from "@/lib/id";
 import { PRIORITIES, STATUSES } from "@/lib/labels";
+import { isSingleEmoji } from "@/lib/reactions";
 
 // Postgres can't store the NUL character, so text with one is refused.
 const hasNoNul = (value: string) => !value.includes("\u0000");
@@ -60,6 +61,10 @@ export const inviteMemberSchema = z.object({
 
 export const commentSchema = z.object({
   body: text("Comment", 10000),
+});
+
+export const reactionSchema = z.object({
+  emoji: z.string().refine(isSingleEmoji, "Invalid emoji"),
 });
 
 // Strict, so that a body with both is refused instead of guessed.

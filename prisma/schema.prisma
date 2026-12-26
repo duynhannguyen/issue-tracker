@@ -110,17 +110,30 @@ enum Priority {
 }
 
 model Comment {
-  id            Int            @id @default(autoincrement())
+  id            Int               @id @default(autoincrement())
   issueId       Int
-  issue         Issue          @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  issue         Issue             @relation(fields: [issueId], references: [id], onDelete: Cascade)
   authorId      String
-  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  body          String         @db.Text
-  createdAt     DateTime       @default(now())
+  author        User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  body          String            @db.Text
+  createdAt     DateTime          @default(now())
   editedAt      DateTime?
   notifications Notification[]
+  reactions     CommentReaction[]
 
   @@index([issueId, createdAt])
+}
+
+model CommentReaction {
+  commentId Int
+  comment   Comment  @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  emoji     String   @db.VarChar(32)
+  createdAt DateTime @default(now())
+
+  @@id([commentId, userId, emoji])
+  @@index([userId])
 }
 
 enum IssueField {
@@ -186,6 +199,7 @@ model User {
   sentInvitations Invitation[]
   invitationSends InvitationSend[]
   comments        Comment[]
+  reactions       CommentReaction[]
   issueChanges    IssueChange[]
   notifications   Notification[]
 

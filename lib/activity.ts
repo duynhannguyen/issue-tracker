@@ -3,8 +3,10 @@ import prisma from "@/prisma/client";
 import {
   DEFAULT_ACTIVITY_LIMIT,
   MAX_ACTIVITY_LIMIT,
+  MAX_REACTION_NAMES,
 } from "./activityConstants";
 import { canDeleteComment, canEditComment, type Actor } from "./permissions";
+import type { ReactionSummary } from "./reactions";
 
 export type Person = { id: string; name: string; image: string | null };
 
@@ -17,6 +19,7 @@ export type ActivityItem =
       edited: boolean;
       canEdit: boolean;
       canDelete: boolean;
+      reactions: ReactionSummary[];
       createdAt: string;
     }
   | {
@@ -43,6 +46,37 @@ const toPerson = (user: {
   image: string | null;
 }): Person => ({ ...user, name: nameOf(user) });
 
+function groupReactions(
+  reactions: {
+    emoji: string;
+    userId: string;
+    user: { name: string | null };
+  }[],
+  userId: string
+): ReactionSummary[] {
+  const byEmoji = new Map<string, ReactionSummary>();
+  const summaries: ReactionSummary[] = [];
+  for (const reaction of reactions) {
+    let summary = byEmoji.get(reaction.emoji);
+    if (!summary) {
+      summary = {
+        emoji: reaction.emoji,
+        count: 0,
+        reactedByMe: false,
+        names: [],
+      };
+      byEmoji.set(reaction.emoji, summary);
+      summaries.push(summary);
+    }
+    summary.count += 1;
+    if (reaction.userId === userId) summary.reactedByMe = true;
+    if (summary.names.length < MAX_REACTION_NAMES) {
+      summary.names.push(nameOf(reaction.user));
+    }
+  }
+  return summaries;
+}
+
 export function parseLimit(value: string | null): number {
   const limit = /^\d+$/.test(value ?? "") ? Number(value) : 0;
   return limit ? Math.min(limit, MAX_ACTIVITY_LIMIT) : DEFAULT_ACTIVITY_LIMIT;
@@ -65,7 +99,20 @@ export async function listActivity({
     take: limit + 1,
   };
   const [comments, changes] = await Promise.all([
-    prisma.comment.findMany({ ...newest, include: { author: personFields } }),
+    prisma.comment.findMany({
+      ...newest,
+      include: {
+        author: personFields,
+        reactions: {
+          orderBy: [{ createdAt: "asc" as const }, { userId: "asc" as const }],
+          select: {
+            emoji: true,
+            userId: true,
+            user: { select: { name: true } },
+          },
+        },
+      },
+    }),
     prisma.issueChange.findMany({
       ...newest,
       include: { actor: personFields },
@@ -107,6 +154,7 @@ export async function listActivity({
         edited: row.editedAt !== null,
         canEdit: canEditComment(actor, row),
         canDelete: canDeleteComment(actor, row),
+        reactions: groupReactions(row.reactions, actor.userId),
         createdAt,
       };
     }
