@@ -10,6 +10,7 @@ import ReactionBar from "./ReactionBar";
 
 type Props = {
   comment: Extract<ActivityItem, { type: "comment" }>;
+  groupId: number;
   isEditing: boolean;
   /** Only the open edit box keeps this card on the page. */
   isOutsideList: boolean;
@@ -25,6 +26,7 @@ type Props = {
 
 const CommentCard = ({
   comment,
+  groupId,
   isEditing,
   isOutsideList,
   onEdit,
@@ -64,7 +66,12 @@ const CommentCard = ({
   };
 
   return (
-    <Card ref={cardRef}>
+    <Card
+      ref={cardRef}
+      className={
+        isEditing ? "z-10 isolate overflow-visible [contain:none]" : undefined
+      }
+    >
       <Flex align="center" gap="2" wrap="wrap" mb="2">
         <UserAvatar name={name} image={image} />
         <Text size="2" color="gray" className="min-w-0 flex-1">
@@ -120,6 +127,7 @@ const CommentCard = ({
 
       {isEditing ? (
         <CommentForm
+          groupId={groupId}
           initialBody={comment.body}
           submitLabel="Save"
           autoFocus
@@ -134,7 +142,9 @@ const CommentCard = ({
       ) : (
         <>
           <div className="prose prose-sm max-w-none dark:prose-invert">
-            <Markdown>{comment.body}</Markdown>
+            <Markdown mentionNames={comment.mentionNames}>
+              {comment.body}
+            </Markdown>
           </div>
           <ReactionBar
             commentId={comment.id}

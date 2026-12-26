@@ -69,12 +69,19 @@ function restoreReaction(
 
 type Props = {
   issueId: number;
+  groupId: number;
   createdBy: Person;
   createdAt: string;
   status?: ReactNode;
 };
 
-const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
+const ActivitySection = ({
+  issueId,
+  groupId,
+  createdBy,
+  createdAt,
+  status,
+}: Props) => {
   const queryClient = useQueryClient();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -243,6 +250,7 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
                 <li key={`comment-${item.id}`} tabIndex={-1}>
                   <CommentCard
                     comment={item}
+                    groupId={groupId}
                     isEditing={editing.some(({ id }) => id === item.id)}
                     isOutsideList={kept.includes(item)}
                     onEdit={() => {
@@ -270,6 +278,7 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
       )}
 
       <CommentForm
+        groupId={groupId}
         submitLabel="Comment"
         onSubmit={async (body) => {
           await axios.post(`/api/issue/${issueId}/comments`, { body });

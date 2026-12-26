@@ -70,6 +70,7 @@ const IssueDetailPage = async ({ params }: Props) => {
         </section>
         <ActivitySection
           issueId={issue.id}
+          groupId={group.id}
           createdBy={createdBy}
           createdAt={issue.createdAt.toISOString()}
           status={<LiveStatus />}
