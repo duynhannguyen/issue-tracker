@@ -2,7 +2,13 @@
 import { Button, Flex, Text, TextArea } from "@radix-ui/themes";
 import { useQuery } from "@tanstack/react-query";
 import axios from "axios";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { ErrorMessage, Spinner } from "@/app/_components";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import type { MemberDto } from "@/lib/groups";
@@ -42,6 +48,7 @@ const CommentForm = ({
   // `disabled` waits for the next render, too late for a quick second click.
   const isBusy = useRef(false);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
+  const pendingCursor = useRef<number | null>(null);
 
   const { data: members = [] } = useQuery<MemberDto[]>({
     queryKey: ["members", groupId],
@@ -80,16 +87,22 @@ const CommentForm = ({
       mention.start + 1 + mention.query.length;
     const label = member.name || member.email || "Someone";
     const next = insertMention(body, mention.start, cursor, label, member.id);
+    pendingCursor.current = next.cursor;
     setBody(next.value);
     setMention(null);
     setActiveIndex(0);
-    requestAnimationFrame(() => {
-      const input = textAreaRef.current;
-      if (!input) return;
-      input.focus();
-      input.setSelectionRange(next.cursor, next.cursor);
-    });
   };
+
+  // Run before the browser paints or processes the next keystroke, so fast
+  // typing after selecting a mention never jumps the cursor backward.
+  useLayoutEffect(() => {
+    const cursor = pendingCursor.current;
+    const input = textAreaRef.current;
+    if (cursor === null || !input) return;
+    pendingCursor.current = null;
+    input.focus();
+    input.setSelectionRange(cursor, cursor);
+  }, [body]);
 
   // Not the `autoFocus` attribute: it leaves the cursor before the old text.
   useEffect(() => {
