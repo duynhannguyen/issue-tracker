@@ -129,10 +129,11 @@ const ActivitySection = ({
   const [limit, setLimit] = useState(DEFAULT_ACTIVITY_LIMIT);
   // The comments (root or reply) with an open edit box.
   const [editing, setEditing] = useState<EditingComment[]>([]);
-  // Parent id for each edited reply, so a deleted reply stays in its thread.
-  const [editingReplyParents, setEditingReplyParents] = useState<
-    Record<number, number>
-  >({});
+  // Root comment snapshot for each edited reply (with `replies: []`), so if
+  // the parent leaves `listed` the nested `<ol>` keeps the reply mounted in place.
+  const [editingParents, setEditingParents] = useState<Record<number, Comment>>(
+    {}
+  );
   // Root comment ids with an open reply box, preserved across live refetches.
   const [replyingToIds, setReplyingToIds] = useState<number[]>([]);
   const { data, error, isPlaceholderData, refetch } = useQuery<Activity>({
@@ -152,8 +153,8 @@ const ActivitySection = ({
 
   // New activity can push a comment past `limit`, and the group owner can delete
   // it or its parent. While its edit box is open it stays in its place, so that
-  // the text is not lost. It has to be in the same array as the items (or its
-  // parent's replies), or React would mount it again.
+  // the text is not lost. It has to stay in the same array and `<ol>` nesting
+  // (keeping its parent wrapper when needed), or React would mount it again.
   const listed = activity?.items ?? [];
   const listedRootIds = new Set(
     listed.flatMap((item) => (item.type === "comment" ? [item.id] : []))
@@ -171,44 +172,48 @@ const ActivitySection = ({
     (comment): comment is ReplyItem =>
       !("replies" in comment) && !listedReplyIds.has(comment.id)
   );
-  const orphanReplies = keptReplies.filter((reply) => {
-    const parentId = editingReplyParents[reply.id];
-    return (
-      parentId === undefined ||
-      (!listedRootIds.has(parentId) &&
-        !keptRoots.some((root) => root.id === parentId))
-    );
-  });
   const keptRootIds = new Set(keptRoots.map((comment) => comment.id));
   const keptReplyIds = new Set(keptReplies.map((reply) => reply.id));
-  const orphanReplyIds = new Set(orphanReplies.map((reply) => reply.id));
+  const keptParents: Comment[] = [];
+  const keptParentIds = new Set<number>();
+  for (const reply of keptReplies) {
+    const parent = editingParents[reply.id];
+    if (
+      !parent ||
+      listedRootIds.has(parent.id) ||
+      keptRootIds.has(parent.id) ||
+      keptParentIds.has(parent.id)
+    ) {
+      continue;
+    }
+    keptParentIds.add(parent.id);
+    keptParents.push(parent);
+  }
 
   // The sort is stable, so items with equal times keep the API's order.
-  const items: (Item | ReplyItem)[] = [
-    ...keptRoots,
-    ...orphanReplies,
-    ...listed,
-  ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const items: Item[] = [...keptRoots, ...keptParents, ...listed].sort((a, b) =>
+    a.createdAt.localeCompare(b.createdAt)
+  );
 
-  const startEditing = (comment: EditingComment, parentId: number | null) => {
+  const startEditing = (comment: EditingComment, parent: Comment | null) => {
     setEditing((current) => [
       ...current.filter((entry) => entry.id !== comment.id),
       comment,
     ]);
-    setEditingReplyParents((current) => {
-      if (parentId === null) {
+    setEditingParents((current) => {
+      if (parent === null) {
         if (!(comment.id in current)) return current;
         const next = { ...current };
         delete next[comment.id];
         return next;
       }
-      return { ...current, [comment.id]: parentId };
+      return { ...current, [comment.id]: { ...parent, replies: [] } };
     });
   };
 
   const stopEditing = (id: number) => {
     setEditing((current) => current.filter((comment) => comment.id !== id));
-    setEditingReplyParents((current) => {
+    setEditingParents((current) => {
       if (!(id in current)) return current;
       const next = { ...current };
       delete next[id];
@@ -340,54 +345,35 @@ const ActivitySection = ({
                   />
                 );
               }
-              if (orphanReplyIds.has(item.id)) {
-                return (
-                  <li key={`comment-${item.id}`} tabIndex={-1}>
-                    <CommentCard
-                      comment={item}
-                      groupId={groupId}
-                      isReply
-                      isEditing={editing.some(({ id }) => id === item.id)}
-                      isOutsideList
-                      onEdit={() =>
-                        startEditing(item, editingReplyParents[item.id] ?? null)
-                      }
-                      onStopEditing={() => stopEditing(item.id)}
-                      onChanged={reload}
-                      onReact={(emoji) => toggleReaction(item.id, emoji)}
-                      onRemoved={focusNear}
-                    />
-                  </li>
-                );
-              }
-              const root = item as Comment;
+              const isParentOnly = keptParentIds.has(item.id);
               const extraReplies = keptReplies.filter(
                 (reply) =>
-                  editingReplyParents[reply.id] === root.id &&
-                  !root.replies.some((existing) => existing.id === reply.id)
+                  editingParents[reply.id]?.id === item.id &&
+                  !item.replies.some((existing) => existing.id === reply.id)
               );
-              const replies = [...extraReplies, ...root.replies].sort((a, b) =>
+              const replies = [...extraReplies, ...item.replies].sort((a, b) =>
                 a.createdAt.localeCompare(b.createdAt)
               );
-              const isReplying = replyingToIds.includes(root.id);
+              const isReplying = replyingToIds.includes(item.id);
               return (
                 <li
-                  key={`comment-${root.id}`}
+                  key={`comment-${item.id}`}
                   tabIndex={-1}
                   className="space-y-2"
                 >
                   <CommentCard
-                    comment={root}
+                    comment={item}
                     groupId={groupId}
-                    replyCount={root.replies.length}
-                    isEditing={editing.some(({ id }) => id === root.id)}
-                    isOutsideList={keptRootIds.has(root.id)}
-                    onEdit={() => startEditing(root, null)}
-                    onStopEditing={() => stopEditing(root.id)}
-                    onReply={() => startReplying(root.id)}
-                    onDeleted={() => stopReplying(root.id)}
+                    replyCount={item.replies.length}
+                    hideActions={isParentOnly}
+                    isEditing={editing.some(({ id }) => id === item.id)}
+                    isOutsideList={keptRootIds.has(item.id) || isParentOnly}
+                    onEdit={() => startEditing(item, null)}
+                    onStopEditing={() => stopEditing(item.id)}
+                    onReply={() => startReplying(item.id)}
+                    onDeleted={() => stopReplying(item.id)}
                     onChanged={reload}
-                    onReact={(emoji) => toggleReaction(root.id, emoji)}
+                    onReact={(emoji) => toggleReaction(item.id, emoji)}
                     onRemoved={focusNear}
                   />
                   {(replies.length > 0 || isReplying) && (
@@ -402,7 +388,7 @@ const ActivitySection = ({
                               ({ id }) => id === reply.id
                             )}
                             isOutsideList={keptReplyIds.has(reply.id)}
-                            onEdit={() => startEditing(reply, root.id)}
+                            onEdit={() => startEditing(reply, item)}
                             onStopEditing={() => stopEditing(reply.id)}
                             onChanged={reload}
                             onReact={(emoji) => toggleReaction(reply.id, emoji)}
@@ -416,18 +402,18 @@ const ActivitySection = ({
                             <CommentForm
                               groupId={groupId}
                               submitLabel="Reply"
-                              placeholder={`Reply to ${root.author.name}…`}
-                              ariaLabel={`Reply to comment by ${root.author.name}`}
+                              placeholder={`Reply to ${item.author.name}…`}
+                              ariaLabel={`Reply to comment by ${item.author.name}`}
                               autoFocus
-                              onCancel={() => stopReplying(root.id)}
+                              onCancel={() => stopReplying(item.id)}
                               onSubmit={async (body) => {
                                 await axios.post(
                                   `/api/issue/${issueId}/comments`,
-                                  { body, parentId: root.id }
+                                  { body, parentId: item.id }
                                 );
                                 toast.success("Reply added");
                                 await reload();
-                                stopReplying(root.id);
+                                stopReplying(item.id);
                               }}
                             />
                           </Card>

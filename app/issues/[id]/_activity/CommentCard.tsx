@@ -14,6 +14,8 @@ type Props = {
   isReply?: boolean;
   /** Live reply count for a root comment, shown in the delete warning. */
   replyCount?: number;
+  /** Shows only author and body (e.g. a deleted parent kept for a reply edit). */
+  hideActions?: boolean;
   isEditing: boolean;
   /** Only the open edit box keeps this card on the page. */
   isOutsideList: boolean;
@@ -35,6 +37,7 @@ const CommentCard = ({
   groupId,
   isReply = false,
   replyCount = 0,
+  hideActions = false,
   isEditing,
   isOutsideList,
   onEdit,
@@ -95,7 +98,7 @@ const CommentCard = ({
           · <TimeAgo date={comment.createdAt} />
           {comment.edited && " · edited"}
         </Text>
-        {!isReply && onReply && (
+        {!hideActions && !isReply && !isOutsideList && onReply && (
           <Button
             size="1"
             variant="soft"
@@ -106,7 +109,7 @@ const CommentCard = ({
             Reply
           </Button>
         )}
-        {comment.canEdit && (
+        {!hideActions && comment.canEdit && (
           <Button
             ref={editButtonRef}
             size="1"
@@ -118,7 +121,7 @@ const CommentCard = ({
             Edit
           </Button>
         )}
-        {comment.canDelete && (
+        {!hideActions && comment.canDelete && (
           <ConfirmDialog
             trigger={
               <Button
@@ -172,11 +175,13 @@ const CommentCard = ({
               {comment.body}
             </Markdown>
           </div>
-          <ReactionBar
-            commentId={comment.id}
-            reactions={comment.reactions}
-            onToggle={onReact}
-          />
+          {!hideActions && (
+            <ReactionBar
+              commentId={comment.id}
+              reactions={comment.reactions}
+              onToggle={onReact}
+            />
+          )}
         </>
       )}
     </Card>
