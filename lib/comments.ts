@@ -1,6 +1,7 @@
 import type { Comment } from "@prisma/client";
 import prisma from "@/prisma/client";
 import { AccessError } from "./access";
+import { MAX_REPLIES_PER_THREAD } from "./activityConstants";
 import { lockIssue, type Tx } from "./issues";
 import { extractMentionUserIds } from "./mentions";
 import { notifyInvolved } from "./notifications";
@@ -23,16 +24,42 @@ export function createComment({
   issueId,
   authorId,
   body,
+  parentId,
 }: {
   issueId: number;
   authorId: string;
   body: string;
+  parentId?: number;
 }): Promise<{ comment: Comment; recipients: string[] }> {
   return prisma.$transaction(async (tx) => {
     // Answers 404 when the issue was deleted a moment ago.
     const issue = await lockIssue(tx, issueId);
+    let threadParticipantIds: string[] = [];
+    if (parentId !== undefined) {
+      const parent = await tx.comment.findUnique({ where: { id: parentId } });
+      if (!parent || parent.issueId !== issueId) {
+        throw new AccessError(404, "Not found");
+      }
+      if (parent.parentId !== null) {
+        throw new AccessError(
+          400,
+          "Replies can't be nested more than one level"
+        );
+      }
+      const existingReplies = await tx.comment.findMany({
+        where: { parentId },
+        select: { authorId: true },
+      });
+      if (existingReplies.length >= MAX_REPLIES_PER_THREAD) {
+        throw new AccessError(400, "This thread has reached the reply limit");
+      }
+      threadParticipantIds = [
+        parent.authorId,
+        ...existingReplies.map((reply) => reply.authorId),
+      ];
+    }
     const comment = await tx.comment.create({
-      data: { issueId, authorId, body },
+      data: { issueId, authorId, body, parentId: parentId ?? null },
     });
     const mentionedIds = await findMentionedMembers(tx, issue.groupId, body);
     if (mentionedIds.length > 0) {
@@ -48,6 +75,7 @@ export function createComment({
       actorId: authorId,
       event: { commentId: comment.id },
       mentionedIds,
+      threadParticipantIds,
     });
     return { comment, recipients };
   });

@@ -227,6 +227,26 @@ export async function seedDemo(
         await tx.commentMention.create({
           data: { commentId: comments[0].id, userId: demo.id },
         });
+        await tx.comment.createMany({
+          data: [
+            {
+              issueId: comments[0].issueId,
+              authorId: demo.id,
+              parentId: comments[0].id,
+              body: "Good catch, I can reproduce this on Safari 17.4 too.",
+              createdAt: new Date(comments[0].createdAt.getTime() + 60 * 60 * 1000),
+            },
+            {
+              issueId: comments[0].issueId,
+              authorId: mai.id,
+              parentId: comments[0].id,
+              body: "Confirmed — looks like the click handler returns early there.",
+              createdAt: new Date(
+                comments[0].createdAt.getTime() + 2 * 60 * 60 * 1000
+              ),
+            },
+          ],
+        });
       }
       await tx.notification.createMany({
         data: [

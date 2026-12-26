@@ -61,6 +61,7 @@ export const inviteMemberSchema = z.object({
 
 export const commentSchema = z.object({
   body: text("Comment", 10000),
+  parentId: z.number().int().positive().max(MAX_ID).optional(),
 });
 
 export const reactionSchema = z.object({

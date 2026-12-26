@@ -115,6 +115,9 @@ model Comment {
   issue         Issue             @relation(fields: [issueId], references: [id], onDelete: Cascade)
   authorId      String
   author        User              @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parentId      Int?
+  parent        Comment?          @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies       Comment[]         @relation("CommentReplies")
   body          String            @db.Text
   createdAt     DateTime          @default(now())
   editedAt      DateTime?
@@ -123,6 +126,8 @@ model Comment {
   mentions      CommentMention[]
 
   @@index([issueId, createdAt])
+  @@index([issueId, parentId, createdAt])
+  @@index([parentId, createdAt])
 }
 
 model CommentMention {

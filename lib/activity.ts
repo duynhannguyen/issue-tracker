@@ -10,19 +10,21 @@ import type { ReactionSummary } from "./reactions";
 
 export type Person = { id: string; name: string; image: string | null };
 
+export type ReplyItem = {
+  type: "comment";
+  id: number;
+  author: Person;
+  body: string;
+  edited: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+  reactions: ReactionSummary[];
+  mentionNames: Record<string, string>;
+  createdAt: string;
+};
+
 export type ActivityItem =
-  | {
-      type: "comment";
-      id: number;
-      author: Person;
-      body: string;
-      edited: boolean;
-      canEdit: boolean;
-      canDelete: boolean;
-      reactions: ReactionSummary[];
-      mentionNames: Record<string, string>;
-      createdAt: string;
-    }
+  | (ReplyItem & { replies: ReplyItem[] })
   | {
       type: "change";
       id: number;
@@ -83,7 +85,20 @@ export function parseLimit(value: string | null): number {
   return limit ? Math.min(limit, MAX_ACTIVITY_LIMIT) : DEFAULT_ACTIVITY_LIMIT;
 }
 
-/** The newest `limit` comments and changes of an issue, oldest first. */
+const commentInclude = {
+  author: personFields,
+  mentions: { select: { userId: true } },
+  reactions: {
+    orderBy: [{ createdAt: "asc" as const }, { userId: "asc" as const }],
+    select: {
+      emoji: true,
+      userId: true,
+      user: { select: { name: true } },
+    },
+  },
+};
+
+/** The newest `limit` top-level comments (with replies) and changes of an issue, oldest first. */
 export async function listActivity({
   issueId,
   actor,
@@ -95,28 +110,18 @@ export async function listActivity({
 }): Promise<Activity> {
   // One more than asked, from each table, shows whether older items exist.
   const newest = {
-    where: { issueId },
     orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
     take: limit + 1,
   };
   const [comments, changes] = await Promise.all([
     prisma.comment.findMany({
       ...newest,
-      include: {
-        author: personFields,
-        mentions: { select: { userId: true } },
-        reactions: {
-          orderBy: [{ createdAt: "asc" as const }, { userId: "asc" as const }],
-          select: {
-            emoji: true,
-            userId: true,
-            user: { select: { name: true } },
-          },
-        },
-      },
+      where: { issueId, parentId: null },
+      include: commentInclude,
     }),
     prisma.issueChange.findMany({
       ...newest,
+      where: { issueId },
       include: { actor: personFields },
     }),
   ]);
@@ -132,15 +137,33 @@ export async function listActivity({
   );
   const shown = rows.slice(-limit);
 
+  const topCommentIds = shown.flatMap((row) =>
+    row.type === "comment" ? [row.id] : []
+  );
+  const replies = topCommentIds.length
+    ? await prisma.comment.findMany({
+        where: { issueId, parentId: { in: topCommentIds } },
+        orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+        include: commentInclude,
+      })
+    : [];
+
   // An assignee or mentioned user is stored by id. They may have left the group since.
   const assigneeIds = shown.flatMap((row) =>
     row.type === "change" && row.field === "ASSIGNEE"
       ? [row.oldValue, row.newValue].filter((id) => id !== null)
       : []
   );
-  const mentionIds = shown.flatMap((row) =>
-    row.type === "comment" ? row.mentions.map((mention) => mention.userId) : []
-  );
+  const mentionIds = [
+    ...shown.flatMap((row) =>
+      row.type === "comment"
+        ? row.mentions.map((mention) => mention.userId)
+        : []
+    ),
+    ...replies.flatMap((reply) =>
+      reply.mentions.map((mention) => mention.userId)
+    ),
+  ];
   const userIds = Array.from(new Set([...assigneeIds, ...mentionIds]));
   const users = userIds.length
     ? await prisma.user.findMany({
@@ -151,23 +174,35 @@ export async function listActivity({
   const usersById = new Map(users.map((user) => [user.id, user]));
   const userName = (id: string | null) => id && nameOf(usersById.get(id));
 
+  type CommentRow = (typeof comments)[number];
+  const toReplyItem = (row: CommentRow): ReplyItem => ({
+    type: "comment",
+    id: row.id,
+    author: toPerson(row.author),
+    body: row.body,
+    edited: row.editedAt !== null,
+    canEdit: canEditComment(actor, row),
+    canDelete: canDeleteComment(actor, row),
+    reactions: groupReactions(row.reactions, actor.userId),
+    mentionNames: Object.fromEntries(
+      row.mentions.map(({ userId }) => [userId, nameOf(usersById.get(userId))])
+    ),
+    createdAt: row.createdAt.toISOString(),
+  });
+
+  const repliesByParent = new Map<number, ReplyItem[]>();
+  for (const reply of replies) {
+    if (reply.parentId === null) continue;
+    const list = repliesByParent.get(reply.parentId) ?? [];
+    list.push(toReplyItem(reply));
+    repliesByParent.set(reply.parentId, list);
+  }
+
   const items = shown.map((row): ActivityItem => {
-    const createdAt = row.createdAt.toISOString();
     if (row.type === "comment") {
-      const mentionNames = Object.fromEntries(
-        row.mentions.map(({ userId }) => [userId, nameOf(usersById.get(userId))])
-      );
       return {
-        type: "comment",
-        id: row.id,
-        author: toPerson(row.author),
-        body: row.body,
-        edited: row.editedAt !== null,
-        canEdit: canEditComment(actor, row),
-        canDelete: canDeleteComment(actor, row),
-        reactions: groupReactions(row.reactions, actor.userId),
-        mentionNames,
-        createdAt,
+        ...toReplyItem(row),
+        replies: repliesByParent.get(row.id) ?? [],
       };
     }
     const isAssignee = row.field === "ASSIGNEE";
@@ -178,7 +213,7 @@ export async function listActivity({
       field: row.field,
       oldValue: isAssignee ? userName(row.oldValue) : row.oldValue,
       newValue: isAssignee ? userName(row.newValue) : row.newValue,
-      createdAt,
+      createdAt: row.createdAt.toISOString(),
     };
   });
 
