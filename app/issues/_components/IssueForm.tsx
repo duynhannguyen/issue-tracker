@@ -20,6 +20,7 @@ import {
   StatusBadge,
 } from "@/app/_components";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
+import { reread } from "@/app/helper/reread";
 import { createIssueSchema, updateIssueSchema } from "@/app/validationSchema";
 import { PRIORITIES, STATUSES } from "@/lib/labels";
 
@@ -86,7 +87,7 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
           Object.entries(data).filter(([field]) => field in dirtyFields)
         );
         await axios.patch(`/api/issue/${issue.id}`, changes);
-        queryClient.invalidateQueries({ queryKey: ["activity", issue.id] });
+        reread(queryClient, ["activity", issue.id]);
         toast.success("Issue updated");
         router.push(`/issues/${issue.id}`);
       } else {

@@ -149,6 +149,14 @@ describe("DELETE member", () => {
     expect((await remove(dan)).status).toBe(404);
   });
 
+  it("answers 404 when userId contains a NUL byte", async () => {
+    signInAs(cat);
+    const { status } = await call(DELETE, {
+      params: { groupId: String(group.id), userId: "abc\u0000def" },
+    });
+    expect(status).toBe(404);
+  });
+
   it("hides the group from outsiders", async () => {
     signInAs(dan);
     expect((await remove(ben)).status).toBe(404);

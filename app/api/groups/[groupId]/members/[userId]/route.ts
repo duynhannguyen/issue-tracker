@@ -20,6 +20,8 @@ export const DELETE = apiRoute<Context>(async (_req, { params }) => {
     throw new AccessError(403, "Only the owner can remove members");
   }
 
+  if (userId.includes("\u0000")) throw new AccessError(404, "Not found");
+
   const target = await prisma.groupMember.findUnique({
     where: { groupId_userId: { groupId: group.id, userId } },
   });

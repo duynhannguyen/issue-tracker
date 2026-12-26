@@ -15,6 +15,10 @@ import type {
   ActivityItem as Item,
   Person,
 } from "@/lib/activity";
+import {
+  DEFAULT_ACTIVITY_LIMIT,
+  MAX_ACTIVITY_LIMIT,
+} from "@/lib/activityConstants";
 import { changeText } from "@/lib/labels";
 import ActivityItem from "./ActivityItem";
 import CommentCard from "./CommentCard";
@@ -29,14 +33,11 @@ type Props = {
   status?: ReactNode;
 };
 
-const PAGE_SIZE = 50;
-const MAX_ITEMS = 500; // The API returns no more than this.
-
 const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
   const queryClient = useQueryClient();
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const [limit, setLimit] = useState(PAGE_SIZE);
+  const [limit, setLimit] = useState(DEFAULT_ACTIVITY_LIMIT);
   // The comments with an open edit box.
   const [editing, setEditing] = useState<Comment[]>([]);
   const { data, error, isPlaceholderData, refetch } = useQuery<Activity>({
@@ -117,7 +118,7 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
 
       {activity && (
         <>
-          {activity.hasOlder && limit < MAX_ITEMS && (
+          {activity.hasOlder && limit < MAX_ACTIVITY_LIMIT && (
             <Flex justify="center">
               <Button
                 variant="soft"
@@ -125,7 +126,7 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
                 disabled={isPlaceholderData}
                 onClick={() => {
                   focusHeading();
-                  setLimit(limit + PAGE_SIZE);
+                  setLimit(limit + DEFAULT_ACTIVITY_LIMIT);
                 }}
               >
                 Show older activity

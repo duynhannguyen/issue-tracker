@@ -1,5 +1,9 @@
 import type { IssueField } from "@prisma/client";
 import prisma from "@/prisma/client";
+import {
+  DEFAULT_ACTIVITY_LIMIT,
+  MAX_ACTIVITY_LIMIT,
+} from "./activityConstants";
 import { canDeleteComment, canEditComment, type Actor } from "./permissions";
 
 export type Person = { id: string; name: string; image: string | null };
@@ -27,9 +31,6 @@ export type ActivityItem =
 
 export type Activity = { items: ActivityItem[]; hasOlder: boolean };
 
-const DEFAULT_LIMIT = 50;
-const MAX_LIMIT = 500;
-
 /** Never the email: everyone in the group reads this. */
 const personFields = { select: { id: true, name: true, image: true } };
 
@@ -44,7 +45,7 @@ const toPerson = (user: {
 
 export function parseLimit(value: string | null): number {
   const limit = /^\d+$/.test(value ?? "") ? Number(value) : 0;
-  return limit ? Math.min(limit, MAX_LIMIT) : DEFAULT_LIMIT;
+  return limit ? Math.min(limit, MAX_ACTIVITY_LIMIT) : DEFAULT_ACTIVITY_LIMIT;
 }
 
 /** The newest `limit` comments and changes of an issue, oldest first. */
