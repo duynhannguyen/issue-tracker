@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { ConfirmDialog, Markdown, TimeAgo, UserAvatar } from "@/app/_components";
 import type { ActivityItem } from "@/lib/activity";
 import CommentForm from "./CommentForm";
+import ReactionBar from "./ReactionBar";
 
 type Props = {
   comment: Extract<ActivityItem, { type: "comment" }>;
@@ -16,6 +17,8 @@ type Props = {
   onStopEditing: () => void;
   /** Reads the timeline again. */
   onChanged: () => Promise<void>;
+  /** Toggles a reaction emoji on this comment. */
+  onReact: (emoji: string) => Promise<void>;
   /** The card is leaving the page, and had the focus. */
   onRemoved: (neighbour: HTMLElement | null) => void;
 };
@@ -27,6 +30,7 @@ const CommentCard = ({
   onEdit,
   onStopEditing,
   onChanged,
+  onReact,
   onRemoved,
 }: Props) => {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -128,9 +132,16 @@ const CommentCard = ({
           }}
         />
       ) : (
-        <div className="prose prose-sm max-w-none dark:prose-invert">
-          <Markdown>{comment.body}</Markdown>
-        </div>
+        <>
+          <div className="prose prose-sm max-w-none dark:prose-invert">
+            <Markdown>{comment.body}</Markdown>
+          </div>
+          <ReactionBar
+            commentId={comment.id}
+            reactions={comment.reactions}
+            onToggle={onReact}
+          />
+        </>
       )}
     </Card>
   );

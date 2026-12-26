@@ -9,6 +9,7 @@ import axios from "axios";
 import { type ReactNode, useId, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { Skeleton, UserAvatar } from "@/app/_components";
+import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { reread } from "@/app/helper/reread";
 import type {
   Activity,
@@ -20,11 +21,51 @@ import {
   MAX_ACTIVITY_LIMIT,
 } from "@/lib/activityConstants";
 import { changeText } from "@/lib/labels";
+import type { ReactionSummary } from "@/lib/reactions";
 import ActivityItem from "./ActivityItem";
 import CommentCard from "./CommentCard";
 import CommentForm from "./CommentForm";
 
 type Comment = Extract<Item, { type: "comment" }>;
+
+function toggleReactionList(
+  reactions: ReactionSummary[],
+  emoji: string
+): ReactionSummary[] {
+  const existing = reactions.find((reaction) => reaction.emoji === emoji);
+  if (existing?.reactedByMe) {
+    return existing.count <= 1
+      ? reactions.filter((reaction) => reaction.emoji !== emoji)
+      : reactions.map((reaction) =>
+          reaction.emoji === emoji
+            ? { ...reaction, count: reaction.count - 1, reactedByMe: false }
+            : reaction
+        );
+  }
+  if (existing) {
+    return reactions.map((reaction) =>
+      reaction.emoji === emoji
+        ? { ...reaction, count: reaction.count + 1, reactedByMe: true }
+        : reaction
+    );
+  }
+  return [...reactions, { emoji, count: 1, reactedByMe: true, names: [] }];
+}
+
+function restoreReaction(
+  reactions: ReactionSummary[],
+  emoji: string,
+  previousReaction: ReactionSummary | undefined
+): ReactionSummary[] {
+  if (!previousReaction) {
+    return reactions.filter((reaction) => reaction.emoji !== emoji);
+  }
+  return reactions.some((reaction) => reaction.emoji === emoji)
+    ? reactions.map((reaction) =>
+        reaction.emoji === emoji ? previousReaction : reaction
+      )
+    : [...reactions, previousReaction];
+}
 
 type Props = {
   issueId: number;
@@ -73,6 +114,59 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
     setEditing((current) => current.filter((comment) => comment.id !== id));
 
   const reload = () => reread(queryClient, ["activity", issueId]);
+
+  const toggleReaction = async (commentId: number, emoji: string) => {
+    const queryKey = ["activity", issueId, limit];
+    const previous = queryClient.getQueryData<Activity>(queryKey);
+    const previousComment = previous?.items.find(
+      (item): item is Comment =>
+        item.type === "comment" && item.id === commentId
+    );
+    const previousReaction = previousComment?.reactions.find(
+      (reaction) => reaction.emoji === emoji
+    );
+    queryClient.setQueryData<Activity>(queryKey, (current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        items: current.items.map((item) =>
+          item.type === "comment" && item.id === commentId
+            ? {
+                ...item,
+                reactions: toggleReactionList(item.reactions, emoji),
+              }
+            : item
+        ),
+      };
+    });
+    try {
+      await axios.post(`/api/comments/${commentId}/reactions`, { emoji });
+    } catch (error) {
+      if (previous !== undefined) {
+        queryClient.setQueryData<Activity>(queryKey, (current) => {
+          if (!current) return previous;
+          return {
+            ...current,
+            items: current.items.map((item) =>
+              item.type === "comment" && item.id === commentId
+                ? {
+                    ...item,
+                    reactions: restoreReaction(
+                      item.reactions,
+                      emoji,
+                      previousReaction
+                    ),
+                  }
+                : item
+            ),
+          };
+        });
+      }
+      toast.error(apiErrorMessage(error));
+    } finally {
+      await reload();
+    }
+  };
 
   // For buttons that disappear or get disabled while they have the focus.
   const focusHeading = () => headingRef.current?.focus();
@@ -157,6 +251,7 @@ const ActivitySection = ({ issueId, createdBy, createdAt, status }: Props) => {
                     }}
                     onStopEditing={() => stopEditing(item.id)}
                     onChanged={reload}
+                    onReact={(emoji) => toggleReaction(item.id, emoji)}
                     onRemoved={focusNear}
                   />
                 </li>

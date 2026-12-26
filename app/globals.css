@@ -1,6 +1,13 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer utilities {
+  .emoji-font {
+    font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji",
+      sans-serif;
+  }
+}
+
 @layer components {
   /* A section that stands out from the gray page. */
   .panel {
