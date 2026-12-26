@@ -120,8 +120,19 @@ model Comment {
   editedAt      DateTime?
   notifications Notification[]
   reactions     CommentReaction[]
+  mentions      CommentMention[]
 
   @@index([issueId, createdAt])
+}
+
+model CommentMention {
+  commentId Int
+  comment   Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([commentId, userId])
+  @@index([userId])
 }
 
 model CommentReaction {
@@ -161,20 +172,27 @@ model IssueChange {
   @@index([issueId, createdAt])
 }
 
+enum NotificationReason {
+  ACTIVITY
+  MENTION
+  REPLY
+}
+
 // Points at one event, plus whether this person has read it. A check constraint
 // in the migration makes sure exactly one of commentId and changeId is set.
 model Notification {
-  id          Int          @id @default(autoincrement())
+  id          Int                @id @default(autoincrement())
   recipientId String
-  recipient   User         @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  recipient   User               @relation(fields: [recipientId], references: [id], onDelete: Cascade)
   issueId     Int
-  issue       Issue        @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  issue       Issue              @relation(fields: [issueId], references: [id], onDelete: Cascade)
   commentId   Int?
-  comment     Comment?     @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  comment     Comment?           @relation(fields: [commentId], references: [id], onDelete: Cascade)
   changeId    Int?
-  change      IssueChange? @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  change      IssueChange?       @relation(fields: [changeId], references: [id], onDelete: Cascade)
+  reason      NotificationReason @default(ACTIVITY)
   readAt      DateTime?
-  createdAt   DateTime     @default(now())
+  createdAt   DateTime           @default(now())
 
   // The event comes first, so that deleting a comment or a change can find its
   // notifications through the index.
@@ -200,6 +218,7 @@ model User {
   invitationSends InvitationSend[]
   comments        Comment[]
   reactions       CommentReaction[]
+  mentions        CommentMention[]
   issueChanges    IssueChange[]
   notifications   Notification[]
 
