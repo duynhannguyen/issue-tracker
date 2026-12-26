@@ -55,6 +55,10 @@ export function notificationText(n: NotificationDto): string {
   const title = `"${n.issueTitle}"`;
   switch (n.kind) {
     case "COMMENT":
+      if (n.reason === "MENTION") {
+        return `${n.actorName} mentioned you in ${title}`;
+      }
+      if (n.reason === "REPLY") return `${n.actorName} replied in ${title}`;
       return `${n.actorName} commented on ${title}`;
     case "STATUS":
       return `${n.actorName} changed ${title} to ${STATUS_LABELS[n.status]}`;

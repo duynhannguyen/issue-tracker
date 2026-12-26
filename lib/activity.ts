@@ -20,6 +20,7 @@ export type ActivityItem =
       canEdit: boolean;
       canDelete: boolean;
       reactions: ReactionSummary[];
+      mentionNames: Record<string, string>;
       createdAt: string;
     }
   | {
@@ -103,6 +104,7 @@ export async function listActivity({
       ...newest,
       include: {
         author: personFields,
+        mentions: { select: { userId: true } },
         reactions: {
           orderBy: [{ createdAt: "asc" as const }, { userId: "asc" as const }],
           select: {
@@ -130,22 +132,31 @@ export async function listActivity({
   );
   const shown = rows.slice(-limit);
 
-  // An assignee is stored by id. They may have left the group since.
+  // An assignee or mentioned user is stored by id. They may have left the group since.
   const assigneeIds = shown.flatMap((row) =>
     row.type === "change" && row.field === "ASSIGNEE"
       ? [row.oldValue, row.newValue].filter((id) => id !== null)
       : []
   );
-  const assignees = await prisma.user.findMany({
-    where: { id: { in: assigneeIds } },
-    select: { id: true, name: true },
-  });
-  const assigneeName = (id: string | null) =>
-    id && nameOf(assignees.find((user) => user.id === id));
+  const mentionIds = shown.flatMap((row) =>
+    row.type === "comment" ? row.mentions.map((mention) => mention.userId) : []
+  );
+  const userIds = Array.from(new Set([...assigneeIds, ...mentionIds]));
+  const users = userIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: userIds } },
+        select: { id: true, name: true },
+      })
+    : [];
+  const usersById = new Map(users.map((user) => [user.id, user]));
+  const userName = (id: string | null) => id && nameOf(usersById.get(id));
 
   const items = shown.map((row): ActivityItem => {
     const createdAt = row.createdAt.toISOString();
     if (row.type === "comment") {
+      const mentionNames = Object.fromEntries(
+        row.mentions.map(({ userId }) => [userId, nameOf(usersById.get(userId))])
+      );
       return {
         type: "comment",
         id: row.id,
@@ -155,6 +166,7 @@ export async function listActivity({
         canEdit: canEditComment(actor, row),
         canDelete: canDeleteComment(actor, row),
         reactions: groupReactions(row.reactions, actor.userId),
+        mentionNames,
         createdAt,
       };
     }
@@ -164,8 +176,8 @@ export async function listActivity({
       id: row.id,
       actor: toPerson(row.actor),
       field: row.field,
-      oldValue: isAssignee ? assigneeName(row.oldValue) : row.oldValue,
-      newValue: isAssignee ? assigneeName(row.newValue) : row.newValue,
+      oldValue: isAssignee ? userName(row.oldValue) : row.oldValue,
+      newValue: isAssignee ? userName(row.newValue) : row.newValue,
       createdAt,
     };
   });

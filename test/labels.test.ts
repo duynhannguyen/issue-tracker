@@ -28,7 +28,12 @@ describe("notificationText", () => {
 
   it("describes a comment and a status change", () => {
     expect(
-      notificationText({ ...about, actorName: "Ben", kind: "COMMENT" })
+      notificationText({
+        ...about,
+        actorName: "Ben",
+        kind: "COMMENT",
+        reason: "ACTIVITY",
+      })
     ).toBe('Ben commented on "T"');
     expect(
       notificationText({
