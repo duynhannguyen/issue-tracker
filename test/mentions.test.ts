@@ -1,4 +1,7 @@
+import { jsx } from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import Markdown from "@/app/_components/Markdown";
 import {
   extractMentionUserIds,
   findMentionQuery,
@@ -110,5 +113,47 @@ describe("mentions", () => {
     expect(mentionUrlTransform("data:text/html,<script>")).toBe("");
     expect(mentionUrlTransform("vbscript:msgbox(1)")).toBe("");
     expect(mentionUrlTransform("  javascript:alert(1)")).toBe("");
+  });
+});
+
+const renderMarkdown = (
+  markdown: string,
+  mentionNames?: Record<string, string>
+) => renderToStaticMarkup(jsx(Markdown, { children: markdown, mentionNames }));
+
+describe("Markdown mention rendering", () => {
+  it("renders a single @ inside a non-link span using mentionNames", () => {
+    const html = renderMarkdown("Hi @[Mai Tran](mention:u1)!", {
+      u1: "Mai Updated",
+    });
+    expect(html).toContain("<span");
+    expect(html).toContain(">@Mai Updated</span>");
+    expect(html).not.toContain("@@");
+    expect(html).not.toContain(">Hi @<");
+    expect(html).not.toContain("<a");
+    expect(html.match(/@/g)).toHaveLength(1);
+  });
+
+  it("falls back to the link label when mentionNames omits the id", () => {
+    const html = renderMarkdown("Hi @[Mai Tran](mention:u1)!", {});
+    expect(html).toContain(">@Mai Tran</span>");
+    expect(html).not.toContain("@@");
+    expect(html).not.toContain(">Hi @<");
+    expect(html.match(/@/g)).toHaveLength(1);
+  });
+
+  it("strips the leading @ inside formatting and preserves @ before normal links", () => {
+    const bold = renderMarkdown("**@[Mai](mention:u1)**", { u1: "Mai" });
+    expect(bold).toContain("<strong><span");
+    expect(bold).toContain(">@Mai</span></strong>");
+    expect(bold.match(/@/g)).toHaveLength(1);
+
+    const normalLink = renderMarkdown("Hi @[site](https://example.com)");
+    expect(normalLink).toContain('Hi @<a href="https://example.com"');
+  });
+
+  it("does not emit href=\"javascript:\" for unsafe links", () => {
+    const html = renderMarkdown("[click](javascript:alert(1))");
+    expect(html).not.toContain('href="javascript:');
   });
 });
