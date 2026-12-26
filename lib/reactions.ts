@@ -11,7 +11,10 @@ export type ReactionSummary = {
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 // Use RegExp constructor so the /u flag compiles under tsconfig target "es5".
-const EMOJI_PATTERN = new RegExp("\\p{Extended_Pictographic}", "u");
+const EMOJI_PATTERN = new RegExp(
+  "\\p{Extended_Pictographic}|^\\p{Regional_Indicator}{2}$|^[#*0-9]\\uFE0F?\\u20E3$",
+  "u"
+);
 
 export function isSingleEmoji(value: string): boolean {
   if (

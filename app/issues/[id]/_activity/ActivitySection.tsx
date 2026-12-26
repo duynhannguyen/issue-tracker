@@ -127,13 +127,15 @@ const ActivitySection = ({
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [limit, setLimit] = useState(DEFAULT_ACTIVITY_LIMIT);
-  // The comments (root or reply) with an open edit box.
-  const [editing, setEditing] = useState<EditingComment[]>([]);
-  // Root comment snapshot for each edited reply (with `replies: []`), so if
-  // the parent leaves `listed` the nested `<ol>` keeps the reply mounted in place.
-  const [editingParents, setEditingParents] = useState<Record<number, Comment>>(
-    {}
-  );
+  // Comments (root or reply) with an open edit box, paired with the root
+  // comment snapshot (with `replies: []`) for each edited reply so that if
+  // the parent leaves `listed` the nested `<ol>` keeps the reply mounted.
+  // Stored together so `startEditing`, `stopEditing`, and root deletion stay atomic.
+  const [editingState, setEditingState] = useState<{
+    comments: EditingComment[];
+    parents: Record<number, Comment>;
+  }>({ comments: [], parents: {} });
+  const { comments: editing, parents: editingParents } = editingState;
   // Root comment ids with an open reply box, preserved across live refetches.
   const [replyingToIds, setReplyingToIds] = useState<number[]>([]);
   const { data, error, isPlaceholderData, refetch } = useQuery<Activity>({
@@ -196,28 +198,39 @@ const ActivitySection = ({
   );
 
   const startEditing = (comment: EditingComment, parent: Comment | null) => {
-    setEditing((current) => [
-      ...current.filter((entry) => entry.id !== comment.id),
-      comment,
-    ]);
-    setEditingParents((current) => {
+    setEditingState((current) => {
+      const comments = [
+        ...current.comments.filter((entry) => entry.id !== comment.id),
+        comment,
+      ];
       if (parent === null) {
-        if (!(comment.id in current)) return current;
-        const next = { ...current };
-        delete next[comment.id];
-        return next;
+        if (!(comment.id in current.parents)) {
+          return { comments, parents: current.parents };
+        }
+        const parents = { ...current.parents };
+        delete parents[comment.id];
+        return { comments, parents };
       }
-      return { ...current, [comment.id]: { ...parent, replies: [] } };
+      return {
+        comments,
+        parents: {
+          ...current.parents,
+          [comment.id]: { ...parent, replies: [] },
+        },
+      };
     });
   };
 
   const stopEditing = (id: number) => {
-    setEditing((current) => current.filter((comment) => comment.id !== id));
-    setEditingParents((current) => {
-      if (!(id in current)) return current;
-      const next = { ...current };
-      delete next[id];
-      return next;
+    setEditingState((current) => {
+      const comments = current.comments.filter((comment) => comment.id !== id);
+      const hasComment = comments.length !== current.comments.length;
+      const hasParent = id in current.parents;
+      if (!hasComment && !hasParent) return current;
+      if (!hasParent) return { comments, parents: current.parents };
+      const parents = { ...current.parents };
+      delete parents[id];
+      return { comments, parents };
     });
   };
 
@@ -228,6 +241,28 @@ const ActivitySection = ({
 
   const stopReplying = (commentId: number) =>
     setReplyingToIds((current) => current.filter((id) => id !== commentId));
+
+  const handleRootDeleted = (rootId: number) => {
+    stopReplying(rootId);
+    setEditingState((current) => {
+      const removedReplyIds = new Set<number>();
+      let parentsChanged = false;
+      const parents = { ...current.parents };
+      for (const [id, parent] of Object.entries(current.parents)) {
+        if (parent.id === rootId) {
+          const replyId = Number(id);
+          removedReplyIds.add(replyId);
+          delete parents[replyId];
+          parentsChanged = true;
+        }
+      }
+      if (!parentsChanged) return current;
+      const comments = current.comments.filter(
+        (comment) => !removedReplyIds.has(comment.id)
+      );
+      return { comments, parents };
+    });
+  };
 
   const reload = () => reread(queryClient, ["activity", issueId]);
 
@@ -371,7 +406,7 @@ const ActivitySection = ({
                     onEdit={() => startEditing(item, null)}
                     onStopEditing={() => stopEditing(item.id)}
                     onReply={() => startReplying(item.id)}
-                    onDeleted={() => stopReplying(item.id)}
+                    onDeleted={() => handleRootDeleted(item.id)}
                     onChanged={reload}
                     onReact={(emoji) => toggleReaction(item.id, emoji)}
                     onRemoved={focusNear}
