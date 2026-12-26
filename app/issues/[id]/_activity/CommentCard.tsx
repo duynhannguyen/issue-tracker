@@ -4,18 +4,24 @@ import axios from "axios";
 import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import { ConfirmDialog, Markdown, TimeAgo, UserAvatar } from "@/app/_components";
-import type { ActivityItem } from "@/lib/activity";
+import type { ReplyItem } from "@/lib/activity";
 import CommentForm from "./CommentForm";
 import ReactionBar from "./ReactionBar";
 
 type Props = {
-  comment: Extract<ActivityItem, { type: "comment" }>;
+  comment: ReplyItem;
   groupId: number;
+  isReply?: boolean;
+  /** Live reply count for a root comment, shown in the delete warning. */
+  replyCount?: number;
   isEditing: boolean;
   /** Only the open edit box keeps this card on the page. */
   isOutsideList: boolean;
   onEdit: () => void;
   onStopEditing: () => void;
+  onReply?: () => void;
+  /** Called right after this comment is deleted. */
+  onDeleted?: () => void;
   /** Reads the timeline again. */
   onChanged: () => Promise<void>;
   /** Toggles a reaction emoji on this comment. */
@@ -27,10 +33,14 @@ type Props = {
 const CommentCard = ({
   comment,
   groupId,
+  isReply = false,
+  replyCount = 0,
   isEditing,
   isOutsideList,
   onEdit,
   onStopEditing,
+  onReply,
+  onDeleted,
   onChanged,
   onReact,
   onRemoved,
@@ -41,6 +51,10 @@ const CommentCard = ({
   const focusAfterDelete = useRef<() => void>(null);
   const url = `/api/comments/${comment.id}`;
   const { name, image } = comment.author;
+  const deleteDescription =
+    !isReply && replyCount > 0
+      ? `This will also delete ${replyCount} ${replyCount === 1 ? "reply" : "replies"}. This can't be undone.`
+      : "This can't be undone.";
 
   // A save calls `closeEditor` from an older render, so it reads a ref.
   const isOutsideListRef = useRef(isOutsideList);
@@ -81,6 +95,17 @@ const CommentCard = ({
           · <TimeAgo date={comment.createdAt} />
           {comment.edited && " · edited"}
         </Text>
+        {!isReply && onReply && (
+          <Button
+            size="1"
+            variant="soft"
+            color="gray"
+            aria-label={`Reply to comment by ${name}`}
+            onClick={onReply}
+          >
+            Reply
+          </Button>
+        )}
         {comment.canEdit && (
           <Button
             ref={editButtonRef}
@@ -106,7 +131,7 @@ const CommentCard = ({
               </Button>
             }
             title="Delete this comment?"
-            description="This can't be undone."
+            description={deleteDescription}
             confirmLabel="Delete"
             onConfirm={async () => {
               const neighbour = findNeighbour();
@@ -114,6 +139,7 @@ const CommentCard = ({
               focusAfterDelete.current = () => onRemoved(neighbour);
               toast.success("Comment deleted");
               onStopEditing();
+              onDeleted?.();
               await onChanged();
             }}
             onCloseAutoFocus={(event) => {
