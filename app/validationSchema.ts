@@ -7,6 +7,7 @@ import {
   MAX_FILE_SIZE_BYTES,
   MAX_FILE_SIZE_LABEL,
 } from "@/lib/attachmentsConstants";
+import { MAX_BULK_ISSUES } from "@/lib/bulkConstants";
 import { parseIsoDate } from "@/lib/dueDate";
 import { MAX_ID } from "@/lib/id";
 import {
@@ -73,13 +74,14 @@ export const updateIssueSchema = z.object({
   labelIds: labelIdsField,
 });
 
+const assigneeId = z
+  .string()
+  .min(1)
+  .refine(hasNoNul, "Assignee must be a group member")
+  .nullable();
+
 export const patchIssueSchema = updateIssueSchema.partial().extend({
-  assignedToUserId: z
-    .string()
-    .min(1)
-    .refine(hasNoNul, "Assignee must be a group member")
-    .nullable()
-    .optional(),
+  assignedToUserId: assigneeId.optional(),
 });
 
 export const createGroupSchema = z.object({
@@ -177,3 +179,25 @@ export const updateLabelSchema = createLabelSchema
   .refine((v) => v.name !== undefined || v.color !== undefined, {
     message: "Nothing to update",
   });
+
+const positiveId = z.number().int().positive().max(MAX_ID);
+
+export const bulkIssueSchema = z.object({
+  issueIds: z
+    .array(positiveId)
+    .min(1, "Select at least one issue")
+    .max(
+      MAX_BULK_ISSUES,
+      `You can update up to ${MAX_BULK_ISSUES} issues at once`
+    )
+    .transform((ids) => Array.from(new Set(ids))),
+  action: z.discriminatedUnion("type", [
+    z.object({ type: z.literal("status"), status }),
+    z.object({ type: z.literal("priority"), priority }),
+    z.object({ type: z.literal("assign"), assignedToUserId: assigneeId }),
+    z.object({ type: z.literal("dueDate"), dueDate: isoDateSchema.nullable() }),
+    z.object({ type: z.literal("addLabel"), labelId: positiveId }),
+    z.object({ type: z.literal("removeLabel"), labelId: positiveId }),
+    z.object({ type: z.literal("delete") }),
+  ]),
+});
