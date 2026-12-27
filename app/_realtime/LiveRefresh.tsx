@@ -41,6 +41,7 @@ const LiveRefresh = ({ groupId, issueId }: Props) => {
       timer = undefined;
       router.refresh();
       if (groupId) reread(queryClient, ["members", groupId]);
+      if (groupId) reread(queryClient, ["labels", groupId]);
       if (issueId) reread(queryClient, ["activity", issueId]);
     };
     const refreshSoon = () => {

@@ -8,6 +8,10 @@ import {
   MAX_FILE_SIZE_LABEL,
 } from "@/lib/attachmentsConstants";
 import { MAX_ID } from "@/lib/id";
+import {
+  LABEL_COLORS,
+  MAX_LABEL_NAME_LENGTH,
+} from "@/lib/issueLabelsConstants";
 import { PRIORITIES, STATUSES } from "@/lib/labels";
 import {
   isSafePushEndpoint,
@@ -142,3 +146,16 @@ export const pushSubscribeSchema = z.object({
 export const pushUnsubscribeSchema = z.object({
   endpoint: httpsEndpoint,
 });
+
+export const createLabelSchema = z.object({
+  name: text("Label name", MAX_LABEL_NAME_LENGTH),
+  color: z.enum(LABEL_COLORS, {
+    errorMap: () => ({ message: "Invalid label color" }),
+  }),
+});
+
+export const updateLabelSchema = createLabelSchema
+  .partial()
+  .refine((v) => v.name !== undefined || v.color !== undefined, {
+    message: "Nothing to update",
+  });
