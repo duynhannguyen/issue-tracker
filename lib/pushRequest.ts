@@ -31,6 +31,11 @@ export async function sendPushRequest(
       signal: AbortSignal.timeout(timeoutMs),
     });
     request.on("error", reject);
+    // Node closes a `101 Upgrade` answer with no "error" and no "response", so
+    // without this the promise never settles. After a result it does nothing.
+    request.on("close", () =>
+      reject(new Error("Push service closed the connection without an answer"))
+    );
     request.on("response", (response) => {
       const statusCode = response.statusCode ?? 0;
       response.destroy();

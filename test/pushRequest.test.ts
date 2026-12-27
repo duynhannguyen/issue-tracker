@@ -86,4 +86,15 @@ describe("sendPushRequest", () => {
     await closed;
     clearInterval(timer);
   });
+
+  it("rejects when the server answers with a protocol upgrade", async () => {
+    await expect(
+      send((req) => {
+        req.socket.write(
+          "HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: x\r\n\r\n"
+        );
+      }, 500)
+    ).rejects.toThrow();
+    await closed;
+  });
 });
