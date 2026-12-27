@@ -28,6 +28,7 @@ model Issue {
   comments         Comment[]
   changes          IssueChange[]
   notifications    Notification[]
+  attachments      Attachment[]
 }
 
 model Group {
@@ -124,6 +125,7 @@ model Comment {
   notifications Notification[]
   reactions     CommentReaction[]
   mentions      CommentMention[]
+  attachments   Attachment[]
 
   @@index([issueId, createdAt])
   @@index([issueId, parentId, createdAt])
@@ -227,8 +229,50 @@ model User {
   issueChanges      IssueChange[]
   notifications     Notification[]
   pushSubscriptions PushSubscription[]
+  attachments       Attachment[]
 
   @@map("users")
+}
+
+enum AttachmentStatus {
+  PENDING
+  READY
+}
+
+enum AttachmentScope {
+  ISSUE
+  COMMENT
+}
+
+model Attachment {
+  id         String           @id @default(cuid())
+  issueId    Int
+  issue      Issue            @relation(fields: [issueId], references: [id], onDelete: Cascade)
+  commentId  Int?
+  comment    Comment?         @relation(fields: [commentId], references: [id], onDelete: Cascade)
+  uploaderId String
+  uploader   User             @relation(fields: [uploaderId], references: [id], onDelete: Cascade)
+  scope      AttachmentScope
+  storageKey String           @unique
+  filename   String           @db.VarChar(255)
+  mimeType   String           @db.VarChar(127)
+  size       Int
+  status     AttachmentStatus @default(PENDING)
+  createdAt  DateTime         @default(now())
+
+  @@index([issueId, scope, status])
+  @@index([issueId, commentId, status])
+  @@index([uploaderId, scope, status, createdAt])
+  @@index([status, createdAt])
+}
+
+model PendingStorageDelete {
+  id          String   @id @default(cuid())
+  storageKey  String   @unique
+  deleteAfter DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  @@index([deleteAfter])
 }
 
 model PushSubscription {

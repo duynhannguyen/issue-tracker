@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { commentSchema } from "@/app/validationSchema";
 import { AccessError, apiRoute, requireComment } from "@/lib/access";
+import {
+  enqueueStorageDeletes,
+  scheduleStorageDelete,
+} from "@/lib/attachments";
 import { syncCommentMentionsOnEdit } from "@/lib/comments";
+import { lockIssue } from "@/lib/issues";
 import { canDeleteComment, canEditComment } from "@/lib/permissions";
 import { sendPush } from "@/lib/push";
 import { signal } from "@/lib/realtime";
@@ -38,10 +43,22 @@ export const DELETE = apiRoute<Context>(async (_req, { params }) => {
   if (!canDeleteComment(actor, comment)) {
     throw new AccessError(403, "You can't delete this comment");
   }
-  const { count } = await prisma.comment.deleteMany({
-    where: { id: comment.id },
+  const queued = await prisma.$transaction(async (tx) => {
+    await lockIssue(tx, issue.id);
+    const attachments = await tx.attachment.findMany({
+      where: {
+        OR: [{ commentId: comment.id }, { comment: { parentId: comment.id } }],
+      },
+      select: { storageKey: true, status: true },
+    });
+    const { count } = await tx.comment.deleteMany({
+      where: { id: comment.id },
+    });
+    if (count === 0) return null;
+    return enqueueStorageDeletes(tx, attachments);
   });
-  if (count === 0) throw new AccessError(404, "Not found");
+  if (!queued) throw new AccessError(404, "Not found");
+  scheduleStorageDelete(queued);
   signal({ groupId: issue.groupId, issueId: issue.id });
   return NextResponse.json({});
 });

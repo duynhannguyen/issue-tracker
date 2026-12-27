@@ -111,6 +111,7 @@ function restoreReaction(
 type Props = {
   issueId: number;
   groupId: number;
+  canAttach?: boolean;
   createdBy: Person;
   createdAt: string;
   status?: ReactNode;
@@ -119,6 +120,7 @@ type Props = {
 const ActivitySection = ({
   issueId,
   groupId,
+  canAttach = false,
   createdBy,
   createdAt,
   status,
@@ -436,15 +438,17 @@ const ActivitySection = ({
                           <Card className="z-10 isolate overflow-visible [contain:none]">
                             <CommentForm
                               groupId={groupId}
+                              issueId={issueId}
+                              canAttach={canAttach}
                               submitLabel="Reply"
                               placeholder={`Reply to ${item.author.name}…`}
                               ariaLabel={`Reply to comment by ${item.author.name}`}
                               autoFocus
                               onCancel={() => stopReplying(item.id)}
-                              onSubmit={async (body) => {
+                              onSubmit={async (body, attachmentIds) => {
                                 await axios.post(
                                   `/api/issue/${issueId}/comments`,
-                                  { body, parentId: item.id }
+                                  { body, parentId: item.id, attachmentIds }
                                 );
                                 toast.success("Reply added");
                                 await reload();
@@ -465,9 +469,14 @@ const ActivitySection = ({
 
       <CommentForm
         groupId={groupId}
+        issueId={issueId}
+        canAttach={canAttach}
         submitLabel="Comment"
-        onSubmit={async (body) => {
-          await axios.post(`/api/issue/${issueId}/comments`, { body });
+        onSubmit={async (body, attachmentIds) => {
+          await axios.post(`/api/issue/${issueId}/comments`, {
+            body,
+            attachmentIds,
+          });
           toast.success("Comment added");
           await reload();
         }}

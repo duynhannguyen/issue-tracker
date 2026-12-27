@@ -5,6 +5,7 @@ import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import { ConfirmDialog, Markdown, TimeAgo, UserAvatar } from "@/app/_components";
 import type { ReplyItem } from "@/lib/activity";
+import AttachmentList from "../_attachments/AttachmentList";
 import CommentForm from "./CommentForm";
 import ReactionBar from "./ReactionBar";
 
@@ -176,6 +177,10 @@ const CommentCard = ({
               {comment.body}
             </Markdown>
           </div>
+          <AttachmentList
+            attachments={comment.attachments}
+            onDeleted={hideActions ? undefined : onChanged}
+          />
           {!hideActions && (
             <ReactionBar
               commentId={comment.id}

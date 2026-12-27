@@ -2,9 +2,18 @@ import type { Comment } from "@prisma/client";
 import prisma from "@/prisma/client";
 import { AccessError } from "./access";
 import { MAX_REPLIES_PER_THREAD } from "./activityConstants";
+import {
+  claimVerifiedUpload,
+  discardVerifiedUploads,
+  type QueuedStorageDelete,
+  scheduleStorageDelete,
+  type VerifiedUpload,
+  verifyUploadedObject,
+} from "./attachments";
 import { lockIssue, type Tx } from "./issues";
 import { extractMentionUserIds } from "./mentions";
 import { notifyInvolved } from "./notifications";
+import { isStorageEnabled } from "./storage";
 
 async function findMentionedMembers(
   tx: Tx,
@@ -20,47 +29,115 @@ async function findMentionedMembers(
   return members.map((member) => member.userId);
 }
 
-export function createComment({
-  issueId,
-  authorId,
-  body,
-  parentId,
-}: {
+/** Checks that a reply is allowed, and returns the people in its thread. */
+async function checkParent(
+  tx: Tx,
+  issueId: number,
+  parentId: number | undefined
+): Promise<string[]> {
+  if (parentId === undefined) return [];
+  const parent = await tx.comment.findUnique({ where: { id: parentId } });
+  if (!parent || parent.issueId !== issueId) {
+    throw new AccessError(404, "Not found");
+  }
+  if (parent.parentId !== null) {
+    throw new AccessError(400, "Replies can't be nested more than one level");
+  }
+  const existingReplies = await tx.comment.findMany({
+    where: { parentId },
+    select: { authorId: true },
+  });
+  if (existingReplies.length >= MAX_REPLIES_PER_THREAD) {
+    throw new AccessError(400, "This thread has reached the reply limit");
+  }
+  return [parent.authorId, ...existingReplies.map((reply) => reply.authorId)];
+}
+
+type NewComment = {
   issueId: number;
   authorId: string;
   body: string;
   parentId?: number;
-}): Promise<{ comment: Comment; recipients: string[] }> {
-  return prisma.$transaction(async (tx) => {
+  attachmentIds?: string[];
+};
+
+export async function createComment(
+  input: NewComment
+): Promise<{ comment: Comment; recipients: string[] }> {
+  const uploads = new Map<string, VerifiedUpload>();
+  try {
+    return await saveComment(input, uploads);
+  } catch (error) {
+    await discardVerifiedUploads(Array.from(uploads.values()));
+    throw error;
+  }
+}
+
+/** Fills `uploads` with the copies it makes, so that the caller can remove them. */
+async function saveComment(
+  { issueId, authorId, body, parentId, attachmentIds = [] }: NewComment,
+  uploads: Map<string, VerifiedUpload>
+): Promise<{ comment: Comment; recipients: string[] }> {
+  const uniqueAttachmentIds = Array.from(new Set(attachmentIds));
+
+  // Verify uploaded objects in R2 before acquiring DB row locks.
+  if (uniqueAttachmentIds.length > 0) {
+    if (!isStorageEnabled()) {
+      throw new AccessError(404, "File storage is not configured.");
+    }
+    const pending = await prisma.attachment.findMany({
+      where: {
+        id: { in: uniqueAttachmentIds },
+        issueId,
+        uploaderId: authorId,
+        scope: "COMMENT",
+        commentId: null,
+        status: "PENDING",
+      },
+      select: { id: true, storageKey: true },
+    });
+    if (pending.length !== uniqueAttachmentIds.length) {
+      throw new AccessError(400, "Invalid or already used attachment");
+    }
+    // Checked again under the lock. Here it saves copying files for nothing.
+    await checkParent(prisma, issueId, parentId);
+    for (const row of pending) {
+      uploads.set(row.id, await verifyUploadedObject(row));
+    }
+  }
+
+  const { queued, ...result } = await prisma.$transaction(async (tx) => {
     // Answers 404 when the issue was deleted a moment ago.
     const issue = await lockIssue(tx, issueId);
-    let threadParticipantIds: string[] = [];
-    if (parentId !== undefined) {
-      const parent = await tx.comment.findUnique({ where: { id: parentId } });
-      if (!parent || parent.issueId !== issueId) {
-        throw new AccessError(404, "Not found");
-      }
-      if (parent.parentId !== null) {
-        throw new AccessError(
-          400,
-          "Replies can't be nested more than one level"
-        );
-      }
-      const existingReplies = await tx.comment.findMany({
-        where: { parentId },
-        select: { authorId: true },
-      });
-      if (existingReplies.length >= MAX_REPLIES_PER_THREAD) {
-        throw new AccessError(400, "This thread has reached the reply limit");
-      }
-      threadParticipantIds = [
-        parent.authorId,
-        ...existingReplies.map((reply) => reply.authorId),
-      ];
-    }
+    const threadParticipantIds = await checkParent(tx, issueId, parentId);
     const comment = await tx.comment.create({
       data: { issueId, authorId, body, parentId: parentId ?? null },
     });
+    let queued: QueuedStorageDelete = { readyKeys: [], pendingKeys: [] };
+    if (uploads.size > 0) {
+      for (const [id, upload] of Array.from(uploads)) {
+        const { count } = await tx.attachment.updateMany({
+          where: {
+            id,
+            issueId,
+            uploaderId: authorId,
+            scope: "COMMENT",
+            commentId: null,
+            status: "PENDING",
+          },
+          data: {
+            commentId: comment.id,
+            status: "READY",
+            size: upload.size,
+            storageKey: upload.finalKey,
+          },
+        });
+        if (count !== 1) {
+          throw new AccessError(400, "Invalid or already used attachment");
+        }
+      }
+      queued = await claimVerifiedUpload(tx, Array.from(uploads.values()));
+    }
     const mentionedIds = await findMentionedMembers(tx, issue.groupId, body);
     if (mentionedIds.length > 0) {
       await tx.commentMention.createMany({
@@ -77,8 +154,10 @@ export function createComment({
       mentionedIds,
       threadParticipantIds,
     });
-    return { comment, recipients };
+    return { comment, recipients, queued };
   });
+  scheduleStorageDelete(queued);
+  return result;
 }
 
 /**

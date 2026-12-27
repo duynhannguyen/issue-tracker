@@ -1,26 +1,40 @@
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import type { Group, Issue, User } from "@prisma/client";
-import { after } from "next/server";
-import { NextRequest } from "next/server";
+import axios from "axios";
+import { after, NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sendNotification } from "web-push";
+import {
+  syncPushSubscriptionWithSession,
+  unsubscribeBrowserPush,
+} from "@/app/_notifications/pushClient";
 import { DELETE, GET, POST } from "@/app/api/push/subscribe/route";
 import { PATCH as patchIssue } from "@/app/api/issue/[id]/route";
 import { POST as postComment } from "@/app/api/issue/[id]/comments/route";
 import { DEMO_EMAIL, FAKE_EMAIL_DOMAIN } from "@/lib/demo";
-import { deliverPush, isPushEnabled } from "@/lib/push";
+import { deliverPush, isPrivateOrReservedIp, isPushEnabled } from "@/lib/push";
+import { sendPushRequest } from "@/lib/pushRequest";
 import {
+  isSafePushEndpoint,
   PUSH_MAX_SUBSCRIPTIONS_PER_USER,
+  PUSH_REQUEST_TIMEOUT_MS,
   PUSH_TITLE,
+  PUSH_TTL_SECONDS,
   urlBase64ToUint8Array,
 } from "@/lib/pushConstants";
 import prisma from "@/prisma/client";
-import { call, createGroup, createIssue, createUser, resetDb, signInAs } from "./helpers";
+import {
+  call,
+  createGroup,
+  createIssue,
+  createUser,
+  resetDb,
+  signInAs,
+} from "./helpers";
 
-vi.mock("web-push", () => ({
-  sendNotification: vi.fn(),
-}));
+vi.mock("@/lib/pushRequest", () => ({ sendPushRequest: vi.fn() }));
 
-const sendNotificationMock = vi.mocked(sendNotification);
+const sendPushMock = vi.mocked(sendPushRequest);
 
 const validSub = (n = 1) => ({
   endpoint: `https://push.example.test/sub/${n}`,
@@ -31,9 +45,10 @@ const callWithMethod = async (
   handler: Function,
   method: string,
   body?: unknown,
-  params: Record<string, string> = {}
+  params: Record<string, string> = {},
+  query = ""
 ) => {
-  const request = new NextRequest("http://localhost/api/test", {
+  const request = new NextRequest(`http://localhost/api/test${query}`, {
     method,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
@@ -65,11 +80,14 @@ describe("push notifications", () => {
   beforeEach(async () => {
     await resetDb();
     vi.stubEnv("DEMO_ENABLED", "true");
-    vi.stubEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U");
+    vi.stubEnv(
+      "NEXT_PUBLIC_VAPID_PUBLIC_KEY",
+      "BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U"
+    );
     vi.stubEnv("VAPID_PRIVATE_KEY", "test-private-key");
     vi.stubEnv("VAPID_SUBJECT", "mailto:test@example.com");
-    sendNotificationMock.mockReset();
-    sendNotificationMock.mockResolvedValue({} as never);
+    sendPushMock.mockReset();
+    sendPushMock.mockResolvedValue();
 
     owner = await createUser("ana");
     member = await createUser("ben");
@@ -92,6 +110,136 @@ describe("push notifications", () => {
     expect(Array.from(bytes)).toEqual([1, 2, 3]);
   });
 
+  it("validates push endpoints and private/reserved IPs against SSRF", () => {
+    expect(isSafePushEndpoint("https://fcm.googleapis.com/fcm/send/abc")).toBe(
+      true
+    );
+    expect(isSafePushEndpoint("https://push.example.test:443/sub/1")).toBe(
+      true
+    );
+
+    for (const unsafe of [
+      "",
+      "https://",
+      "http://fcm.googleapis.com/fcm/send/abc",
+      "https://localhost/sub",
+      "https://sub.localhost/sub",
+      "https://printer.local/sub",
+      "https://metadata.internal/sub",
+      "https://intranet/sub",
+      "https://127.0.0.1/sub",
+      "https://169.254.169.254/latest/meta-data/",
+      "https://10.0.0.1/sub",
+      "https://192.168.1.1/sub",
+      "https://0x7f000001/sub",
+      "https://2130706433/sub",
+      "https://[::1]/sub",
+      "https://user:pass@push.example.test/sub",
+      "https://push.example.test:8443/sub",
+    ]) {
+      expect(isSafePushEndpoint(unsafe)).toBe(false);
+    }
+
+    for (const privateIp of [
+      "127.0.0.1",
+      "10.0.0.5",
+      "172.16.0.1",
+      "172.31.255.255",
+      "192.168.0.1",
+      "169.254.169.254",
+      "100.64.0.1",
+      "0.0.0.0",
+      "224.0.0.1",
+      "::1",
+      "::",
+      "::ffff:127.0.0.1",
+      "::ffff:7f00:1",
+      "::ffff:0:7f00:1",
+      "::127.0.0.1",
+      "64:ff9b::a00:1",
+      "64:ff9b:1::a00:1",
+      "2002:a00:1::1",
+      "2001:db8::1",
+      "100::1",
+      "198.18.0.1",
+      "198.19.255.255",
+      "192.0.0.1",
+      "192.0.2.1",
+      "240.0.0.1",
+      "255.255.255.255",
+      "fe80::1%eth0",
+      "ff02::1",
+      "not-an-ip",
+      "fe80::1",
+      "fd00::1",
+    ]) {
+      expect(isPrivateOrReservedIp(privateIp)).toBe(true);
+    }
+    expect(isPrivateOrReservedIp("8.8.8.8")).toBe(false);
+    expect(isPrivateOrReservedIp("172.32.0.1")).toBe(false);
+    expect(isPrivateOrReservedIp("198.20.0.1")).toBe(false);
+    expect(isPrivateOrReservedIp("::ffff:8.8.8.8")).toBe(false);
+    expect(isPrivateOrReservedIp("2606:4700:4700::1111")).toBe(false);
+    expect(isPrivateOrReservedIp("2001:4860:4860::8888")).toBe(false);
+  });
+
+  it("service worker blocks protocol-relative open redirects", () => {
+    const swSource = readFileSync("public/sw.js", "utf8");
+    const listeners: Record<string, Function> = {};
+    const shown: { title: string; options: { body: string; data: { url: string } } }[] = [];
+    const opened: string[] = [];
+
+    const context = {
+      URL,
+      self: {
+        location: { origin: "https://issue-tracker-rose.vercel.app" },
+        addEventListener: (type: string, fn: Function) => {
+          listeners[type] = fn;
+        },
+        registration: {
+          showNotification: async (
+            title: string,
+            options: { body: string; data: { url: string } }
+          ) => {
+            shown.push({ title, options });
+          },
+        },
+        clients: {
+          matchAll: async () => [],
+          openWindow: async (url: string) => {
+            opened.push(url);
+          },
+        },
+      },
+    };
+    vm.runInNewContext(swSource, context);
+
+    let pendingPromise: Promise<unknown> | undefined;
+    for (const malicious of ["//evil.com/phish", "/\\evil.com", "https://evil.com"]) {
+      listeners.push({
+        data: { json: () => ({ title: "T", body: "B", url: malicious }) },
+        waitUntil: (p: Promise<unknown>) => {
+          pendingPromise = p;
+        },
+      });
+      expect(shown.at(-1)?.options.data.url).toBe("/dashboard/groups");
+
+      listeners.notificationclick({
+        notification: { close: () => {}, data: { url: malicious } },
+        waitUntil: (p: Promise<unknown>) => {
+          pendingPromise = p;
+        },
+      });
+    }
+    return Promise.resolve(pendingPromise).then(() => {
+      expect(opened).toEqual([
+        "https://issue-tracker-rose.vercel.app/dashboard/groups",
+        "https://issue-tracker-rose.vercel.app/dashboard/groups",
+        "https://issue-tracker-rose.vercel.app/dashboard/groups",
+      ]);
+    });
+  });
+
   it("reports push disabled when VAPID env vars are missing", async () => {
     vi.stubEnv("NEXT_PUBLIC_VAPID_PUBLIC_KEY", "");
     vi.stubEnv("VAPID_PRIVATE_KEY", "");
@@ -102,7 +250,7 @@ describe("push notifications", () => {
     expect(res.status).toBe(404);
   });
 
-  it("requires auth, blocks demo users, and validates https endpoints", async () => {
+  it("requires auth, blocks demo users, and rejects unsafe SSRF endpoints", async () => {
     expect((await callWithMethod(GET, "GET")).status).toBe(401);
     expect((await call(POST, { body: validSub(1) })).status).toBe(401);
 
@@ -120,28 +268,88 @@ describe("push notifications", () => {
     );
 
     signInAs(member);
-    const bad = await call(POST, {
-      body: { ...validSub(1), endpoint: "http://insecure.example/sub" },
-    });
-    expect(bad.status).toBe(400);
+    for (const badEndpoint of [
+      "http://insecure.example/sub",
+      "https://",
+      "https://127.0.0.1/sub",
+      "https://169.254.169.254/latest/meta-data",
+      "https://localhost/sub",
+    ]) {
+      const bad = await call(POST, {
+        body: { ...validSub(1), endpoint: badEndpoint },
+      });
+      expect(bad.status).toBe(400);
+    }
   });
 
-  it("subscribes, reassigns endpoint on account switch, enforces cap, and unsubscribes own only", async () => {
+  it("prevents endpoint hijacking, enforces cap on reassignment, and checks per-endpoint status", async () => {
     signInAs(member);
     expect((await call(POST, { body: validSub(1) })).status).toBe(201);
-    expect((await callWithMethod(GET, "GET")).json).toEqual({
-      enabled: true,
-      subscribed: true,
-      demoBlocked: false,
-    });
+    expect(
+      (
+        await callWithMethod(
+          GET,
+          "GET",
+          undefined,
+          {},
+          `?endpoint=${encodeURIComponent(validSub(1).endpoint)}`
+        )
+      ).json.subscribed
+    ).toBe(true);
 
-    // Another user subscribing the same browser endpoint takes ownership.
+    // On account switch before re-subscribing, GET reports subscribed: false for owner.
     signInAs(owner);
-    expect((await call(POST, { body: validSub(1) })).status).toBe(201);
-    const saved = await prisma.pushSubscription.findUnique({
-      where: { endpoint: validSub(1).endpoint },
+    expect(
+      (
+        await callWithMethod(
+          GET,
+          "GET",
+          undefined,
+          {},
+          `?endpoint=${encodeURIComponent(validSub(1).endpoint)}`
+        )
+      ).json.subscribed
+    ).toBe(false);
+
+    // Knowing the endpoint URL without matching browser keys cannot hijack it.
+    const hijack = await call(POST, {
+      body: {
+        endpoint: validSub(1).endpoint,
+        keys: { p256dh: "wrong-key", auth: "wrong-auth" },
+      },
     });
-    expect(saved?.userId).toBe(owner.id);
+    expect(hijack.status).toBe(409);
+    expect(
+      (
+        await prisma.pushSubscription.findUnique({
+          where: { endpoint: validSub(1).endpoint },
+        })
+      )?.userId
+    ).toBe(member.id);
+
+    // Fill owner to the cap (endpoints 2..11 = 10 subscriptions).
+    for (let i = 2; i <= PUSH_MAX_SUBSCRIPTIONS_PER_USER + 1; i++) {
+      expect((await call(POST, { body: validSub(i) })).status).toBe(201);
+    }
+
+    // At the cap, a reassigned endpoint replaces the oldest subscription, so
+    // rows left behind by expired sessions can't lock the user out.
+    expect((await call(POST, { body: validSub(1) })).status).toBe(201);
+    const endpoints = async () =>
+      (
+        await prisma.pushSubscription.findMany({ where: { userId: owner.id } })
+      ).map((row) => row.endpoint);
+    let current = await endpoints();
+    expect(current).toHaveLength(PUSH_MAX_SUBSCRIPTIONS_PER_USER);
+    expect(current).toContain(validSub(1).endpoint);
+    expect(current).not.toContain(validSub(2).endpoint);
+
+    // A new endpoint does the same, and the reassigned one counts as new.
+    expect((await call(POST, { body: validSub(12) })).status).toBe(201);
+    current = await endpoints();
+    expect(current).toHaveLength(PUSH_MAX_SUBSCRIPTIONS_PER_USER);
+    expect(current).toContain(validSub(1).endpoint);
+    expect(current).not.toContain(validSub(3).endpoint);
 
     // Member cannot delete owner's reassigned endpoint.
     signInAs(member);
@@ -151,27 +359,9 @@ describe("push notifications", () => {
         where: { endpoint: validSub(1).endpoint },
       })
     ).not.toBeNull();
-
-    // Enforce cap for owner (already owns endpoint 1).
-    signInAs(owner);
-    for (let i = 2; i <= PUSH_MAX_SUBSCRIPTIONS_PER_USER; i++) {
-      expect((await call(POST, { body: validSub(i) })).status).toBe(201);
-    }
-    expect(
-      (await call(POST, { body: validSub(PUSH_MAX_SUBSCRIPTIONS_PER_USER + 1) }))
-        .status
-    ).toBe(400);
-
-    // Owner deletes their own endpoint.
-    await callWithMethod(DELETE, "DELETE", { endpoint: validSub(1).endpoint });
-    expect(
-      await prisma.pushSubscription.findUnique({
-        where: { endpoint: validSub(1).endpoint },
-      })
-    ).toBeNull();
   });
 
-  it("pushes for assignee, status change, and comment, but never for priority", async () => {
+  it("pushes for assignee, status change, and comment with timeout & TTL options, never for priority", async () => {
     await prisma.pushSubscription.create({
       data: {
         userId: member.id,
@@ -190,7 +380,7 @@ describe("push notifications", () => {
       { id: String(issue.id) }
     );
     await runQueuedPush();
-    expect(sendNotificationMock).not.toHaveBeenCalled();
+    expect(sendPushMock).not.toHaveBeenCalled();
 
     // 2. Assign task
     await callWithMethod(
@@ -200,15 +390,21 @@ describe("push notifications", () => {
       { id: String(issue.id) }
     );
     await runQueuedPush();
-    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(sendNotificationMock.mock.calls[0][1] as string)).toEqual({
-      title: PUSH_TITLE,
-      body: 'ana assigned you to "Fix login bug"',
-      url: `/issues/${issue.id}`,
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(sendPushMock.mock.calls[0][1] as string)).toEqual(
+      {
+        title: PUSH_TITLE,
+        body: 'ana assigned you to "Fix login bug"',
+        url: `/issues/${issue.id}`,
+      }
+    );
+    expect(sendPushMock.mock.calls[0][2]).toMatchObject({
+      TTL: PUSH_TTL_SECONDS,
+      timeoutMs: PUSH_REQUEST_TIMEOUT_MS,
     });
 
     // 3. Status change
-    sendNotificationMock.mockClear();
+    sendPushMock.mockClear();
     await callWithMethod(
       patchIssue,
       "PATCH",
@@ -216,29 +412,33 @@ describe("push notifications", () => {
       { id: String(issue.id) }
     );
     await runQueuedPush();
-    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(sendNotificationMock.mock.calls[0][1] as string)).toEqual({
-      title: PUSH_TITLE,
-      body: 'ana changed "Fix login bug" to In progress',
-      url: `/issues/${issue.id}`,
-    });
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(sendPushMock.mock.calls[0][1] as string)).toEqual(
+      {
+        title: PUSH_TITLE,
+        body: 'ana changed "Fix login bug" to In progress',
+        url: `/issues/${issue.id}`,
+      }
+    );
 
     // 4. Comment
-    sendNotificationMock.mockClear();
+    sendPushMock.mockClear();
     await call(postComment, {
       params: { id: String(issue.id) },
       body: { body: "Please check this" },
     });
     await runQueuedPush();
-    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(sendNotificationMock.mock.calls[0][1] as string)).toEqual({
-      title: PUSH_TITLE,
-      body: 'ana commented on "Fix login bug"',
-      url: `/issues/${issue.id}`,
-    });
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(sendPushMock.mock.calls[0][1] as string)).toEqual(
+      {
+        title: PUSH_TITLE,
+        body: 'ana commented on "Fix login bug"',
+        url: `/issues/${issue.id}`,
+      }
+    );
   });
 
-  it("skips demo user, fake emails, and read notifications, and deletes 410 expired subscriptions", async () => {
+  it("skips demo/fake/read rows and deletes 410 or unsafe DB endpoints", async () => {
     await prisma.pushSubscription.createMany({
       data: [
         {
@@ -250,6 +450,12 @@ describe("push notifications", () => {
         {
           userId: fakeUser.id,
           endpoint: "https://push.example.test/fake",
+          p256dh: "k",
+          auth: "a",
+        },
+        {
+          userId: member.id,
+          endpoint: "https://127.0.0.1/legacy-ssrf",
           p256dh: "k",
           auth: "a",
         },
@@ -290,7 +496,7 @@ describe("push notifications", () => {
       ],
     });
 
-    sendNotificationMock
+    sendPushMock
       .mockRejectedValueOnce({ statusCode: 410 })
       .mockRejectedValueOnce({ statusCode: 500 });
 
@@ -302,8 +508,13 @@ describe("push notifications", () => {
     });
     errorSpy.mockRestore();
 
-    // Only member's 2 subscriptions were called; demo & fake were skipped.
-    expect(sendNotificationMock).toHaveBeenCalledTimes(2);
+    // Only the 2 safe member endpoints were called; unsafe 127.0.0.1 & 410 were deleted.
+    expect(sendPushMock).toHaveBeenCalledTimes(2);
+    expect(
+      await prisma.pushSubscription.findUnique({
+        where: { endpoint: "https://127.0.0.1/legacy-ssrf" },
+      })
+    ).toBeNull();
     expect(
       await prisma.pushSubscription.findUnique({
         where: { endpoint: "https://push.example.test/gone" },
@@ -316,7 +527,7 @@ describe("push notifications", () => {
     ).not.toBeNull();
 
     // Already-read notifications are skipped.
-    sendNotificationMock.mockClear();
+    sendPushMock.mockClear();
     await prisma.notification.updateMany({
       where: { recipientId: member.id },
       data: { readAt: new Date() },
@@ -326,6 +537,77 @@ describe("push notifications", () => {
       recipientIds: [member.id],
       events: [{ commentId: comment.id }],
     });
-    expect(sendNotificationMock).not.toHaveBeenCalled();
+    expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("cleans up browser push subscription on sign-out, session expiry, and account switch", async () => {
+    const unsubscribe = vi.fn(async () => true);
+    const fakeSub = {
+      endpoint: "https://push.example.test/browser-1",
+      unsubscribe,
+    };
+    vi.stubGlobal("window", {
+      PushManager: {},
+      Notification: { permission: "granted" },
+    });
+    vi.stubGlobal("Notification", { permission: "granted" });
+    vi.stubGlobal("navigator", {
+      serviceWorker: {
+        getRegistration: vi.fn(async () => ({
+          pushManager: { getSubscription: vi.fn(async () => fakeSub) },
+        })),
+      },
+    });
+
+    try {
+      const delSpy = vi
+        .spyOn(axios, "delete")
+        .mockResolvedValueOnce({ data: {} })
+        .mockRejectedValueOnce(new Error("401"));
+      const getSpy = vi.spyOn(axios, "get");
+
+      // Explicit sign-out notifies server and unsubscribes browser.
+      await unsubscribeBrowserPush({ notifyServer: true });
+      expect(delSpy).toHaveBeenCalledWith("/api/push/subscribe", {
+        data: { endpoint: fakeSub.endpoint },
+      });
+      expect(unsubscribe).toHaveBeenCalledTimes(1);
+
+      // Even if server DELETE fails (e.g. session expired), browser still unsubscribes.
+      await unsubscribeBrowserPush({ notifyServer: true });
+      expect(unsubscribe).toHaveBeenCalledTimes(2);
+
+      // next-auth also says "unauthenticated" when its request failed, so only
+      // a clear "no session" answer from the server unsubscribes.
+      getSpy.mockRejectedValueOnce(new Error("Network Error"));
+      await syncPushSubscriptionWithSession("unauthenticated");
+      getSpy.mockResolvedValueOnce({ data: { user: { id: "u1" } } });
+      await syncPushSubscriptionWithSession("unauthenticated");
+      getSpy.mockResolvedValueOnce({ data: "<html>Wi-Fi login</html>" });
+      await syncPushSubscriptionWithSession("unauthenticated");
+      expect(unsubscribe).toHaveBeenCalledTimes(2);
+
+      getSpy.mockResolvedValueOnce({ data: {} });
+      await syncPushSubscriptionWithSession("unauthenticated");
+      expect(getSpy).toHaveBeenLastCalledWith("/api/auth/session");
+      expect(unsubscribe).toHaveBeenCalledTimes(3);
+
+      // Authenticated session matching server keeps subscription.
+      getSpy.mockResolvedValueOnce({
+        data: { enabled: true, subscribed: true, demoBlocked: false },
+      });
+      await syncPushSubscriptionWithSession("authenticated");
+      expect(unsubscribe).toHaveBeenCalledTimes(3);
+
+      // Authenticated session for a different account unsubscribes stale subscription.
+      getSpy.mockResolvedValueOnce({
+        data: { enabled: true, subscribed: false, demoBlocked: false },
+      });
+      await syncPushSubscriptionWithSession("authenticated");
+      expect(unsubscribe).toHaveBeenCalledTimes(4);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    }
   });
 });

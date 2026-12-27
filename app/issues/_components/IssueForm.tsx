@@ -8,7 +8,7 @@ import DOMPurify from "dompurify";
 import type { Options } from "easymde";
 import "easymde/dist/easymde.min.css";
 import { useRouter } from "next/navigation";
-import { useId, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import toast from "react-hot-toast";
 import SimpleMDE from "react-simplemde-editor";
@@ -22,9 +22,11 @@ import {
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { reread } from "@/app/helper/reread";
 import { createIssueSchema, updateIssueSchema } from "@/app/validationSchema";
+import { ATTACHMENT_ACCEPT_ATTR } from "@/lib/attachmentsConstants";
 import { PRIORITIES, STATUSES } from "@/lib/labels";
+import { useEditorAttachments } from "./useEditorAttachments";
 
-type IssueFormProps = { groupId: number; issue?: Issue };
+type IssueFormProps = { groupId: number; issue?: Issue; canAttach?: boolean };
 
 // The group comes from the page, not from a field.
 const newIssueSchema = createIssueSchema.omit({ groupId: true });
@@ -55,12 +57,58 @@ const editorOptions: Options = {
   },
 };
 
-const IssueForm = ({ groupId, issue }: IssueFormProps) => {
+// The default toolbar around its image button, which `IssueForm` replaces.
+const toolbarBeforeImage = [
+  "bold",
+  "italic",
+  "heading",
+  "|",
+  "quote",
+  "unordered-list",
+  "ordered-list",
+  "|",
+  "link",
+] as const;
+const toolbarAfterImage = [
+  "|",
+  "preview",
+  "side-by-side",
+  "fullscreen",
+  "|",
+  "guide",
+] as const;
+
+const IssueForm = ({ groupId, issue, canAttach }: IssueFormProps) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const id = useId();
   const [error, setError] = useState("");
   const [isSubmitting, setSubmitting] = useState(false);
+  // A file belongs to an issue, so a new issue has to be saved first.
+  const attachIssueId = canAttach ? issue?.id : undefined;
+  const canAttachHere = attachIssueId !== undefined;
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const { editorRef, addFiles, isUploading, editorProps } =
+    useEditorAttachments({ issueId: attachIssueId, disabled: isSubmitting });
+  const options = useMemo<Options>(
+    () =>
+      canAttachHere
+        ? {
+            ...editorOptions,
+            toolbar: [
+              ...toolbarBeforeImage,
+              {
+                name: "image",
+                action: () => fileInputRef.current?.click(),
+                className: "fa fa-image",
+                title: "Attach images or files",
+              },
+              ...toolbarAfterImage,
+            ],
+          }
+        : editorOptions,
+    [canAttachHere]
+  );
   const {
     register,
     control,
@@ -175,22 +223,45 @@ const IssueForm = ({ groupId, issue }: IssueFormProps) => {
           control={control}
           render={({ field: { value, onChange, onBlur } }) => (
             <SimpleMDE
-              options={editorOptions}
+              {...editorProps}
+              options={options}
               value={value}
               onChange={onChange}
               onBlur={onBlur}
-              getCodemirrorInstance={(editor) =>
+              getCodemirrorInstance={(editor) => {
+                editorRef.current = editor;
                 editor
                   .getInputField()
-                  .setAttribute("aria-labelledby", `${id}-description`)
-              }
+                  .setAttribute("aria-labelledby", `${id}-description`);
+              }}
             />
           )}
         />
+        {canAttachHere && (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              accept={ATTACHMENT_ACCEPT_ATTR}
+              aria-label="Attach files to description"
+              className="hidden"
+              onChange={(event) => {
+                void addFiles(Array.from(event.target.files ?? []));
+                event.target.value = "";
+              }}
+            />
+            <Text size="1" color="gray" role="status">
+              {isUploading
+                ? "Uploading…"
+                : "Use the image button, paste, or drop to attach files."}
+            </Text>
+          </>
+        )}
         <ErrorMessage>{errors.description?.message}</ErrorMessage>
       </div>
 
-      <Button type="submit" disabled={isSubmitting}>
+      <Button type="submit" disabled={isSubmitting || isUploading}>
         {issue ? "Save changes" : "Create issue"}
         {isSubmitting && <Spinner />}
       </Button>

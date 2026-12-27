@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signIn, signOut } from "next-auth/react";
 import { useState } from "react";
 import toast from "react-hot-toast";
+import { unsubscribeBrowserPush } from "@/app/_notifications/pushClient";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 
 export const SignInButton = ({
@@ -18,6 +19,9 @@ export const SignInButton = ({
 
   const signInAgain = async () => {
     setIsRunning(true);
+    // Drop this browser's push subscription before switching accounts so the
+    // previous user's notifications never appear under the new account.
+    await unsubscribeBrowserPush({ notifyServer: true });
     // While someone is signed in, NextAuth links the next Google account to
     // them instead of switching. So end the current session first.
     await signOut({ redirect: false });

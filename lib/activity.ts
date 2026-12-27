@@ -5,7 +5,13 @@ import {
   MAX_ACTIVITY_LIMIT,
   MAX_REACTION_NAMES,
 } from "./activityConstants";
-import { canDeleteComment, canEditComment, type Actor } from "./permissions";
+import type { AttachmentDto } from "./attachmentsConstants";
+import {
+  canDeleteAttachment,
+  canDeleteComment,
+  canEditComment,
+  type Actor,
+} from "./permissions";
 import type { ReactionSummary } from "./reactions";
 
 export type Person = { id: string; name: string; image: string | null };
@@ -20,6 +26,7 @@ export type ReplyItem = {
   canDelete: boolean;
   reactions: ReactionSummary[];
   mentionNames: Record<string, string>;
+  attachments: AttachmentDto[];
   createdAt: string;
 };
 
@@ -88,6 +95,18 @@ export function parseLimit(value: string | null): number {
 const commentInclude = {
   author: personFields,
   mentions: { select: { userId: true } },
+  attachments: {
+    where: { status: "READY" as const },
+    orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+    select: {
+      id: true,
+      filename: true,
+      mimeType: true,
+      size: true,
+      uploaderId: true,
+      scope: true,
+    },
+  },
   reactions: {
     orderBy: [{ createdAt: "asc" as const }, { userId: "asc" as const }],
     select: {
@@ -113,7 +132,11 @@ export async function listActivity({
     orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
     take: limit + 1,
   };
-  const [comments, changes] = await Promise.all([
+  const [issueRow, comments, changes] = await Promise.all([
+    prisma.issue.findUnique({
+      where: { id: issueId },
+      select: { authorId: true, assignedToUserId: true },
+    }),
     prisma.comment.findMany({
       ...newest,
       where: { issueId, parentId: null },
@@ -186,6 +209,17 @@ export async function listActivity({
     reactions: groupReactions(row.reactions, actor.userId),
     mentionNames: Object.fromEntries(
       row.mentions.map(({ userId }) => [userId, nameOf(usersById.get(userId))])
+    ),
+    attachments: row.attachments.map(
+      ({ id, filename, mimeType, size, uploaderId, scope }) => ({
+        id,
+        filename,
+        mimeType,
+        size,
+        canDelete: issueRow
+          ? canDeleteAttachment(actor, { uploaderId, scope }, issueRow)
+          : false,
+      })
     ),
     createdAt: row.createdAt.toISOString(),
   });

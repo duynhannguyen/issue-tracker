@@ -113,6 +113,35 @@ runs and that both secrets are the same.
 When `SOCKET_SECRET` or `NEXT_PUBLIC_SOCKET_URL` is empty in the app, live
 updates are off. Everything else still works.
 
+## File attachments (Cloudflare R2)
+
+File uploads are optional and turned off when any of `R2_ACCOUNT_ID`,
+`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, or `R2_BUCKET` is empty.
+
+Because browsers upload files straight to R2 via presigned `PUT` URLs, the R2
+bucket needs a CORS policy allowing `PUT` with the `Content-Type` header from
+every app origin (for example `http://localhost:3000` in development and your
+production domain):
+
+```json
+[
+  {
+    "AllowedOrigins": ["http://localhost:3000", "https://your-app.vercel.app"],
+    "AllowedMethods": ["PUT"],
+    "AllowedHeaders": ["Content-Type"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+When an upload is finished, the server copies the object to a new key, so the
+presigned `PUT` URL can no longer change it. The R2 API token needs the
+"Object Read & Write" permission for this.
+
+A daily cron job (`GET /api/cron/cleanup-attachments` with `CRON_SECRET`) cleans
+up abandoned pending uploads older than 24 hours and retries any queued R2
+object deletions.
+
 ## How a change reaches other people
 
 Ben closes issue 12. Ana wrote it and has it open. Ben is assigned to it.

@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { commentSchema } from "@/app/validationSchema";
-import { apiRoute, requireIssue } from "@/lib/access";
+import { AccessError, apiRoute, requireIssue } from "@/lib/access";
 import { createComment } from "@/lib/comments";
+import { isDemoUser } from "@/lib/demo";
 import { sendPush } from "@/lib/push";
 import { signal } from "@/lib/realtime";
 
@@ -9,12 +10,18 @@ type Context = { params: Promise<{ id: string }> };
 
 export const POST = apiRoute<Context>(async (req, { params }) => {
   const { issue, user } = await requireIssue((await params).id);
-  const { body, parentId } = commentSchema.parse(await req.json());
+  const { body, parentId, attachmentIds } = commentSchema.parse(
+    await req.json()
+  );
+  if (attachmentIds && attachmentIds.length > 0 && isDemoUser(user)) {
+    throw new AccessError(403, "File uploads are turned off in the demo.");
+  }
   const { comment, recipients } = await createComment({
     issueId: issue.id,
     authorId: user.id,
     body,
     parentId,
+    attachmentIds,
   });
   signal({ groupId: issue.groupId, issueId: issue.id, notify: recipients });
   sendPush({
