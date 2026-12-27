@@ -3,7 +3,7 @@ import { bulkIssueSchema } from "@/app/validationSchema";
 import { apiRoute, requireMembership } from "@/lib/access";
 import { scheduleStorageDelete } from "@/lib/attachments";
 import { bulkUpdateIssues } from "@/lib/bulkIssues";
-import { sendPush } from "@/lib/push";
+import { sendBulkPush } from "@/lib/push";
 import { signal } from "@/lib/realtime";
 
 type Context = { params: Promise<{ groupId: string }> };
@@ -21,9 +21,7 @@ export const POST = apiRoute<Context>(async (req, { params }) => {
   if (result.count > 0) {
     scheduleStorageDelete(result.queuedDeletes);
     signal({ groupId: group.id, notify: result.recipients });
-    for (const job of result.pushJobs) {
-      sendPush(job);
-    }
+    sendBulkPush(result.pushJobs);
   }
 
   return NextResponse.json({ count: result.count });

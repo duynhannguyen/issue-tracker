@@ -68,11 +68,13 @@ export const PATCH = apiRoute<Context>(async (req, { params }) => {
       return { label, changed: true };
     });
   } catch (error) {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
-    ) {
-      throw new AccessError(409, "A label with this name already exists");
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === "P2002") {
+        throw new AccessError(409, "A label with this name already exists");
+      }
+      if (error.code === "P2025") {
+        throw new AccessError(404, "Not found");
+      }
     }
     throw error;
   }
@@ -89,8 +91,11 @@ export const DELETE = apiRoute<Context>(async (_req, { params }) => {
   }
   const id = parseLabelId(labelId);
 
-  const deleted = await prisma.label.deleteMany({
-    where: { id, groupId: group.id },
+  const deleted = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Group" WHERE "id" = ${group.id} FOR UPDATE`;
+    return tx.label.deleteMany({
+      where: { id, groupId: group.id },
+    });
   });
   if (deleted.count === 0) throw new AccessError(404, "Not found");
 

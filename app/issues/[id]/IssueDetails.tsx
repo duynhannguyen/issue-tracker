@@ -36,7 +36,11 @@ const IssueDetails = ({
       </Text>
     </div>
     {labels.length > 0 && (
-      <div className="flex flex-wrap items-center gap-1.5" aria-label="Labels">
+      <div
+        role="group"
+        className="flex flex-wrap items-center gap-1.5"
+        aria-label="Labels"
+      >
         {labels.map((label) => (
           <LabelBadge key={label.id} label={label} size="1" />
         ))}

@@ -149,6 +149,8 @@ const IssueForm = ({
     setSubmitting(true);
     setError("");
     try {
+      const liveLabelIds = (ids: number[]) =>
+        groupLabels ? ids.filter((labelId) => labelsById.has(labelId)) : ids;
       if (issue) {
         // Send only what this person changed, so that saving a new title
         // doesn't undo a status that someone else set in the meantime.
@@ -157,12 +159,21 @@ const IssueForm = ({
             Boolean(dirtyFields[field as keyof typeof dirtyFields])
           )
         );
+        if (Array.isArray(changes.labelIds)) {
+          changes.labelIds = liveLabelIds(changes.labelIds);
+        }
         await axios.patch(`/api/issue/${issue.id}`, changes);
         reread(queryClient, ["activity", issue.id]);
         toast.success("Issue updated");
         router.push(`/issues/${issue.id}`);
       } else {
-        await axios.post("/api/issue", { ...data, groupId });
+        await axios.post("/api/issue", {
+          ...data,
+          ...(Array.isArray(data.labelIds) && {
+            labelIds: liveLabelIds(data.labelIds),
+          }),
+          groupId,
+        });
         toast.success("Issue created");
         router.push(`/dashboard/groups/${groupId}/issues`);
       }

@@ -318,4 +318,19 @@ describe("group labels CRUD", () => {
     expect((await deleteLabel(id)).status).toBe(200);
     expect(await runAfter()).toEqual([publishedFor(group.id)]);
   });
+
+  it("returns only 200 or 404 on concurrent PATCH and DELETE without leaking 500", async () => {
+    signInAs(member);
+    for (let i = 0; i < 20; i++) {
+      const created = await createLabel({ name: `Race ${i}`, color: "blue" });
+      expect(created.status).toBe(201);
+      const id = created.json.label.id;
+      const [patchRes, deleteRes] = await Promise.all([
+        updateLabel(id, { color: "green" }),
+        deleteLabel(id),
+      ]);
+      expect([200, 404]).toContain(patchRes.status);
+      expect(deleteRes.status).toBe(200);
+    }
+  });
 });

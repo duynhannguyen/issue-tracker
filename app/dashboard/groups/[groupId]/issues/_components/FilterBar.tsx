@@ -51,6 +51,15 @@ const FilterBar = ({ query, listPath, labels, members }: FilterBarProps) => {
       due: undefined,
       page: 1,
     });
+  const hasUnknownAssignee =
+    query.assignee !== undefined &&
+    query.assignee !== ALL_VALUE &&
+    query.assignee !== ASSIGNEE_ME &&
+    query.assignee !== UNASSIGNED_VALUE &&
+    !members.some((member) => member.id === query.assignee);
+  const hasUnknownLabel =
+    query.label !== undefined &&
+    !labels.some((label) => label.id === query.label);
 
   return (
     <div
@@ -103,6 +112,9 @@ const FilterBar = ({ query, listPath, labels, members }: FilterBarProps) => {
               {member.name ?? member.email ?? "Someone"}
             </Select.Item>
           ))}
+          {hasUnknownAssignee && query.assignee && (
+            <Select.Item value={query.assignee}>Unknown assignee</Select.Item>
+          )}
         </Select.Content>
       </Select.Root>
 
@@ -133,6 +145,9 @@ const FilterBar = ({ query, listPath, labels, members }: FilterBarProps) => {
               </span>
             </Select.Item>
           ))}
+          {hasUnknownLabel && query.label !== undefined && (
+            <Select.Item value={String(query.label)}>Unknown label</Select.Item>
+          )}
         </Select.Content>
       </Select.Root>
 

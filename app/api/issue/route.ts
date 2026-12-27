@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { createIssueSchema } from "@/app/validationSchema";
 import {
@@ -27,19 +28,30 @@ export const POST = apiRoute(async (req) => {
         throw new AccessError(400, "Invalid label");
       }
     }
-    return tx.issue.create({
-      data: {
-        ...content,
-        groupId: group.id,
-        authorId: user.id,
-        dueDate: dueDate ? parseIsoDate(dueDate) : null,
-        ...(uniqueLabelIds.length > 0 && {
-          labels: {
-            create: uniqueLabelIds.map((labelId) => ({ labelId })),
-          },
-        }),
-      },
-    });
+    try {
+      return await tx.issue.create({
+        data: {
+          ...content,
+          groupId: group.id,
+          authorId: user.id,
+          dueDate: dueDate ? parseIsoDate(dueDate) : null,
+          ...(uniqueLabelIds.length > 0 && {
+            labels: {
+              create: uniqueLabelIds.map((labelId) => ({ labelId })),
+            },
+          }),
+        },
+      });
+    } catch (error) {
+      if (
+        uniqueLabelIds.length > 0 &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2003"
+      ) {
+        throw new AccessError(400, "Invalid label");
+      }
+      throw error;
+    }
   });
   signal({ groupId: group.id, issueId: issue.id });
 

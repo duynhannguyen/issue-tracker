@@ -525,6 +525,10 @@ export const IssueLabelsSelect = ({
 
   const selectedIds =
     draft && draft.baseKey === serverKey ? draft.ids : serverIds;
+  const currentKey = useMemo(
+    () => selectedIds.slice().sort((a, b) => a - b).join(","),
+    [selectedIds]
+  );
   const displayLabels = useMemo(() => {
     const byId = new Map<number, LabelDto>();
     for (const label of initialLabels) byId.set(label.id, label);
@@ -538,10 +542,8 @@ export const IssueLabelsSelect = ({
   const saveLabels = async (nextIds: number[]) => {
     if (disabled || isSaving) return;
     const nextKey = nextIds.slice().sort((a, b) => a - b).join(",");
-    if (nextKey === serverKey) {
-      setDraft(null);
-      return;
-    }
+    if (nextKey === currentKey) return;
+    const prevDraft = draft;
     setDraft({ baseKey: serverKey, ids: nextIds });
     setIsSaving(true);
     try {
@@ -549,7 +551,7 @@ export const IssueLabelsSelect = ({
       toast.success("Labels updated");
       router.refresh();
     } catch (error) {
-      setDraft(null);
+      setDraft(prevDraft);
       toast.error(apiErrorMessage(error));
     } finally {
       setIsSaving(false);
@@ -583,15 +585,10 @@ export const IssueLabelsSelect = ({
         fullWidth
         onLabelsChange={() => router.refresh()}
         onLabelDeleted={(deletedId) => {
-          setDraft((prev) =>
-            prev && prev.baseKey === serverKey
-              ? {
-                  baseKey: prev.baseKey,
-                  ids: prev.ids.filter((id) => id !== deletedId),
-                }
-              : null
-          );
-          router.refresh();
+          setDraft({
+            baseKey: serverKey,
+            ids: selectedIds.filter((id) => id !== deletedId),
+          });
         }}
       />
     </div>

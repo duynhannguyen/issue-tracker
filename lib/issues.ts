@@ -1,4 +1,4 @@
-import type { Issue, IssueChange, IssueField, Prisma } from "@prisma/client";
+import { Prisma, type Issue, type IssueChange, type IssueField } from "@prisma/client";
 import type { z } from "zod";
 import type { patchIssueSchema } from "@/app/validationSchema";
 import prisma from "@/prisma/client";
@@ -102,9 +102,19 @@ export function updateIssue({
         });
       }
       if (toAdd.length > 0) {
-        await tx.issueLabel.createMany({
-          data: toAdd.map((labelId) => ({ issueId, labelId })),
-        });
+        try {
+          await tx.issueLabel.createMany({
+            data: toAdd.map((labelId) => ({ issueId, labelId })),
+          });
+        } catch (error) {
+          if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === "P2003"
+          ) {
+            throw new AccessError(400, "Invalid label");
+          }
+          throw error;
+        }
       }
       labelsChanged = toAdd.length > 0 || toRemove.length > 0;
     }

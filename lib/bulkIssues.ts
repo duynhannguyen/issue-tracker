@@ -198,15 +198,15 @@ export function bulkUpdateIssues({
   return prisma.$transaction(async (tx) => {
     // Lock order: GroupMember before Issue (ascending id), matching
     // `updateIssue` and `removeMember` so concurrent updates cannot deadlock.
-    if (action.type === "assign" && action.assignedToUserId !== null) {
-      const memberRows = await tx.$queryRaw<unknown[]>`
-        SELECT 1 FROM "GroupMember"
-        WHERE "groupId" = ${groupId} AND "userId" = ${action.assignedToUserId}
-        FOR SHARE`;
-      if (memberRows.length === 0) {
-        throw new AccessError(400, "Assignee must be a group member");
-      }
-    }
+    const isMember =
+      action.type !== "assign" ||
+      action.assignedToUserId === null ||
+      (
+        await tx.$queryRaw<unknown[]>`
+          SELECT 1 FROM "GroupMember"
+          WHERE "groupId" = ${groupId} AND "userId" = ${action.assignedToUserId}
+          FOR SHARE`
+      ).length > 0;
 
     const locked = await tx.$queryRaw<Issue[]>`
       SELECT * FROM "Issue"
@@ -219,6 +219,14 @@ export function bulkUpdateIssues({
     }
 
     assertBulkPermissions(actor, locked, action);
+
+    if (
+      action.type === "assign" &&
+      action.assignedToUserId !== null &&
+      !isMember
+    ) {
+      throw new AccessError(400, "Assignee must be a group member");
+    }
 
     switch (action.type) {
       case "status": {
@@ -386,10 +394,21 @@ export function bulkUpdateIssues({
         }
         if (toAdd.length === 0) return emptyResult();
 
-        const { count } = await tx.issueLabel.createMany({
-          data: toAdd.map((issueId) => ({ issueId, labelId: action.labelId })),
-          skipDuplicates: true,
-        });
+        let count: number;
+        try {
+          ({ count } = await tx.issueLabel.createMany({
+            data: toAdd.map((issueId) => ({ issueId, labelId: action.labelId })),
+            skipDuplicates: true,
+          }));
+        } catch (error) {
+          if (
+            error instanceof Prisma.PrismaClientKnownRequestError &&
+            error.code === "P2003"
+          ) {
+            throw new AccessError(400, "Invalid label");
+          }
+          throw error;
+        }
         return emptyResult(count);
       }
 

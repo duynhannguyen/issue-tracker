@@ -20,22 +20,23 @@ const DueDateSelect = ({ issueId, dueDate, disabled }: DueDateSelectProps) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const inputId = useId();
-  // Tagged with the server prop so a refresh or LiveRefresh drops the draft cleanly.
-  const [draft, setDraft] = useState<{
+  // Separate persisted/in-flight value (tagged with server prop so refresh drops
+  // it cleanly) from raw in-progress keyboard input (e.g. "0002-12-30").
+  const [committed, setCommitted] = useState<{
     base: string | null;
     value: string | null;
   } | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const current = draft && draft.base === dueDate ? draft.value : dueDate;
+  const effectiveCommitted =
+    committed && committed.base === dueDate ? committed.value : dueDate;
+  const displayValue = editing ?? effectiveCommitted;
 
   const saveDate = async (next: string | null) => {
-    if (disabled || isSaving || next === current) return;
-    if (next === dueDate) {
-      setDraft(null);
-      return;
-    }
-    setDraft({ base: dueDate, value: next });
+    if (disabled || isSaving || next === effectiveCommitted) return;
+    const prevCommitted = committed;
+    setCommitted({ base: dueDate, value: next });
     setIsSaving(true);
     try {
       await axios.patch(`/api/issue/${issueId}`, { dueDate: next });
@@ -43,7 +44,7 @@ const DueDateSelect = ({ issueId, dueDate, disabled }: DueDateSelectProps) => {
       router.refresh();
       reread(queryClient, ["activity", issueId]);
     } catch (error) {
-      setDraft(null);
+      setCommitted(prevCommitted);
       toast.error(apiErrorMessage(error));
     } finally {
       setIsSaving(false);
@@ -54,26 +55,23 @@ const DueDateSelect = ({ issueId, dueDate, disabled }: DueDateSelectProps) => {
     if (event.target.validity.badInput) return;
     const raw = event.target.value;
     if (!raw) {
+      setEditing(null);
       void saveDate(null);
       return;
     }
     const parsed = parseIsoDate(raw);
-    if (!parsed) return;
-    // Typing a 4-digit year emits valid intermediate years (e.g. "0002-12-30").
-    // Hold them in local draft state until a complete year is entered.
-    if (parsed.getUTCFullYear() < MIN_DUE_DATE_YEAR) {
-      setDraft({ base: dueDate, value: raw });
+    // Typing a 4-digit year emits partial/sub-1900 years (e.g. "0002-12-30",
+    // where parseIsoDate returns null because Date.UTC maps 0..99 to 1900..1999).
+    if (!parsed || parsed.getUTCFullYear() < MIN_DUE_DATE_YEAR) {
+      setEditing(raw);
       return;
     }
+    setEditing(null);
     void saveDate(raw);
   };
 
   const handleBlur = () => {
-    if (!draft || draft.base !== dueDate) return;
-    const parsed = draft.value ? parseIsoDate(draft.value) : null;
-    if (draft.value && (!parsed || parsed.getUTCFullYear() < MIN_DUE_DATE_YEAR)) {
-      setDraft(null);
-    }
+    if (editing !== null) setEditing(null);
   };
 
   return (
@@ -82,7 +80,7 @@ const DueDateSelect = ({ issueId, dueDate, disabled }: DueDateSelectProps) => {
         <Text as="label" htmlFor={inputId} size="2" weight="bold">
           Due date
         </Text>
-        {current && !disabled && (
+        {displayValue && !disabled && (
           <Button
             type="button"
             variant="ghost"
@@ -90,7 +88,10 @@ const DueDateSelect = ({ issueId, dueDate, disabled }: DueDateSelectProps) => {
             size="1"
             disabled={isSaving}
             aria-label="Clear due date"
-            onClick={() => void saveDate(null)}
+            onClick={() => {
+              setEditing(null);
+              void saveDate(null);
+            }}
           >
             <X className="h-3 w-3" aria-hidden="true" />
             Clear
@@ -100,7 +101,7 @@ const DueDateSelect = ({ issueId, dueDate, disabled }: DueDateSelectProps) => {
       <input
         id={inputId}
         type="date"
-        value={current ?? ""}
+        value={displayValue ?? ""}
         onChange={handleChange}
         onBlur={handleBlur}
         disabled={disabled || isSaving}

@@ -106,7 +106,11 @@ const IssueTable = ({
     const validIds = new Set(
       issues.filter((issue) => issue.canEdit).map((issue) => issue.id)
     );
-    setSelectedIds((prev) => prev.filter((id) => validIds.has(id)));
+    setSelectedIds((prev) => {
+      if (prev.length === 0) return prev;
+      const next = prev.filter((id) => validIds.has(id));
+      return next.length === prev.length ? prev : next;
+    });
   }
 
   const [shown, applyOptimistic] = useOptimistic(

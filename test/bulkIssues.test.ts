@@ -262,7 +262,12 @@ describe("POST /api/groups/[groupId]/issues/bulk", () => {
       changeId: changes[0].id,
     });
 
+    // One `after()` callback for realtime signal + at most one batched push callback.
+    expect(vi.mocked(after)).toHaveBeenCalledTimes(2);
+    const findManySpy = vi.spyOn(prisma.notification, "findMany");
     const publishBodies = await flushAfter();
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+    findManySpy.mockRestore();
     expect(publishBodies).toHaveLength(1);
     expect(publishBodies[0].messages).toEqual([
       { room: `group:${group.id}`, event: "changed", data: { groupId: group.id } },
@@ -319,7 +324,12 @@ describe("POST /api/groups/[groupId]/issues/bulk", () => {
       [member.id, otherMember.id].sort()
     );
 
+    // One `after()` callback for realtime signal + at most one batched push callback.
+    expect(vi.mocked(after)).toHaveBeenCalledTimes(2);
+    const findManySpy = vi.spyOn(prisma.notification, "findMany");
     const publishBodies = await flushAfter();
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+    findManySpy.mockRestore();
     expect(publishBodies).toHaveLength(1);
     expect(publishBodies[0].messages).toHaveLength(3);
     expect(sendPushMock).toHaveBeenCalledTimes(2);
@@ -388,7 +398,12 @@ describe("POST /api/groups/[groupId]/issues/bulk", () => {
       false
     );
 
+    // One `after()` callback for realtime signal + at most one batched push callback.
+    expect(vi.mocked(after)).toHaveBeenCalledTimes(2);
+    const findManySpy = vi.spyOn(prisma.notification, "findMany");
     const publishBodies = await flushAfter();
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+    findManySpy.mockRestore();
     expect(publishBodies).toHaveLength(1);
     const notifiedRooms = publishBodies[0].messages
       .filter((m) => m.event === "notified")
@@ -712,5 +727,19 @@ describe("POST /api/groups/[groupId]/issues/bulk", () => {
       (await prisma.issue.findUniqueOrThrow({ where: { id: issueB.id } }))
         .assignedToUserId
     ).toBeNull();
+
+    // 404 (missing/foreign issue) and 403 (forbidden actor) take precedence over 400 non-member assignee.
+    const foreignWithBadAssignee = await postBulk(group.id, {
+      issueIds: [issueA.id, foreignIssue.id],
+      action: { type: "assign", assignedToUserId: outsider.id },
+    });
+    expect(foreignWithBadAssignee.status).toBe(404);
+
+    signInAs(member);
+    const forbiddenWithBadAssignee = await postBulk(group.id, {
+      issueIds: [authoredByMember.id, issueA.id],
+      action: { type: "assign", assignedToUserId: outsider.id },
+    });
+    expect(forbiddenWithBadAssignee.status).toBe(403);
   });
 });

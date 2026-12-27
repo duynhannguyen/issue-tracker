@@ -12,7 +12,12 @@ import { DELETE, GET, POST } from "@/app/api/push/subscribe/route";
 import { PATCH as patchIssue } from "@/app/api/issue/[id]/route";
 import { POST as postComment } from "@/app/api/issue/[id]/comments/route";
 import { DEMO_EMAIL, FAKE_EMAIL_DOMAIN } from "@/lib/demo";
-import { deliverPush, isPrivateOrReservedIp, isPushEnabled } from "@/lib/push";
+import {
+  deliverBulkPush,
+  deliverPush,
+  isPrivateOrReservedIp,
+  isPushEnabled,
+} from "@/lib/push";
 import { sendPushRequest } from "@/lib/pushRequest";
 import {
   isSafePushEndpoint,
@@ -602,6 +607,108 @@ describe("push notifications", () => {
       events: [{ commentId: comment.id }],
     });
     expect(sendPushMock).not.toHaveBeenCalled();
+  });
+
+  it("deliverBulkPush uses one notification query, respects per-change recipients, and deletes expired/unsafe subscriptions in one batch", async () => {
+    const otherIssue = await createIssue({
+      group,
+      author: owner,
+      title: "Second bug",
+    });
+    const [changeA, changeB] = await prisma.issueChange.createManyAndReturn({
+      data: [
+        {
+          issueId: issue.id,
+          actorId: owner.id,
+          field: "STATUS",
+          oldValue: "OPEN",
+          newValue: "CLOSED",
+        },
+        {
+          issueId: otherIssue.id,
+          actorId: owner.id,
+          field: "STATUS",
+          oldValue: "OPEN",
+          newValue: "IN_PROGRESS",
+        },
+      ],
+    });
+    await prisma.pushSubscription.createMany({
+      data: [
+        {
+          userId: member.id,
+          endpoint: "https://push.example.test/member-ok",
+          p256dh: "k1",
+          auth: "a1",
+        },
+        {
+          userId: member.id,
+          endpoint: "https://127.0.0.1/bulk-unsafe",
+          p256dh: "k2",
+          auth: "a2",
+        },
+        {
+          userId: owner.id,
+          endpoint: "https://push.example.test/owner-410",
+          p256dh: "k3",
+          auth: "a3",
+        },
+      ],
+    });
+    // owner has a notification for changeA too, but only member is listed in job A.
+    await prisma.notification.createMany({
+      data: [
+        { recipientId: member.id, issueId: issue.id, changeId: changeA.id },
+        { recipientId: owner.id, issueId: issue.id, changeId: changeA.id },
+        { recipientId: owner.id, issueId: otherIssue.id, changeId: changeB.id },
+      ],
+    });
+
+    sendPushMock
+      .mockResolvedValueOnce()
+      .mockRejectedValueOnce({ statusCode: 410 });
+
+    const findManySpy = vi.spyOn(prisma.notification, "findMany");
+    const deleteManySpy = vi.spyOn(prisma.pushSubscription, "deleteMany");
+
+    await deliverBulkPush([
+      {
+        issueId: issue.id,
+        recipientIds: [member.id],
+        events: [{ changeId: changeA.id }],
+      },
+      {
+        issueId: otherIssue.id,
+        recipientIds: [owner.id],
+        events: [{ changeId: changeB.id }],
+      },
+    ]);
+
+    expect(findManySpy).toHaveBeenCalledTimes(1);
+    expect(deleteManySpy).toHaveBeenCalledTimes(1);
+    expect(sendPushMock).toHaveBeenCalledTimes(2);
+    const urls = sendPushMock.mock.calls
+      .map((call) => JSON.parse(call[1] as string).url)
+      .sort();
+    expect(urls).toEqual([`/issues/${issue.id}`, `/issues/${otherIssue.id}`].sort());
+    expect(
+      await prisma.pushSubscription.findUnique({
+        where: { endpoint: "https://127.0.0.1/bulk-unsafe" },
+      })
+    ).toBeNull();
+    expect(
+      await prisma.pushSubscription.findUnique({
+        where: { endpoint: "https://push.example.test/owner-410" },
+      })
+    ).toBeNull();
+    expect(
+      await prisma.pushSubscription.findUnique({
+        where: { endpoint: "https://push.example.test/member-ok" },
+      })
+    ).not.toBeNull();
+
+    findManySpy.mockRestore();
+    deleteManySpy.mockRestore();
   });
 
   it("cleans up browser push subscription on sign-out, session expiry, and account switch", async () => {
