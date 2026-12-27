@@ -8,7 +8,6 @@ import { MAX_BULK_ISSUES } from "./bulkConstants";
 import { parseIsoDate, toIsoDate } from "./dueDate";
 import { MAX_LABELS_PER_ISSUE } from "./issueLabelsConstants";
 import type { Tx } from "./issues";
-import { notifyInvolved } from "./notifications";
 import {
   canAssignIssue,
   canDeleteIssue,
@@ -64,36 +63,108 @@ function assertBulkPermissions(
 async function notifyBulkChanges(
   tx: Tx,
   {
+    groupId,
     actorId,
     history,
     updatedById,
     previousAssigneeById,
   }: {
+    groupId: number;
     actorId: string;
     history: IssueChange[];
     updatedById: Map<number, Issue>;
     previousAssigneeById?: Map<number, string | null>;
   }
 ): Promise<{ recipients: string[]; pushJobs: BulkPushJob[] }> {
-  const recipients = new Set<string>();
-  const pushJobs: BulkPushJob[] = [];
+  const changedIds = history.map((change) => change.issueId);
+  const comments = await tx.comment.findMany({
+    where: { issueId: { in: changedIds } },
+    select: { issueId: true, authorId: true },
+    distinct: ["issueId", "authorId"],
+  });
+  const commentersByIssue = new Map<number, string[]>();
+  for (const comment of comments) {
+    const list = commentersByIssue.get(comment.issueId);
+    if (list) list.push(comment.authorId);
+    else commentersByIssue.set(comment.issueId, [comment.authorId]);
+  }
 
+  // Match `notifyInvolved` rules: author, current assignee, previous assignee,
+  // and commenters on each issue, excluding the actor.
+  const candidatesByChange = new Map<number, Set<string>>();
+  const allCandidateIds = new Set<string>();
   for (const change of history) {
     const issue = updatedById.get(change.issueId)!;
-    const told = await notifyInvolved(tx, {
-      issue,
-      actorId,
-      event: { changeId: change.id },
-      previousAssigneeId: previousAssigneeById?.get(change.issueId) ?? null,
-    });
-    if (told.length === 0) continue;
-    for (const id of told) recipients.add(id);
-    pushJobs.push({
-      issueId: change.issueId,
-      recipientIds: told,
-      events: [{ changeId: change.id }],
-    });
+    const candidates = new Set<string>();
+    for (const id of [
+      issue.authorId,
+      issue.assignedToUserId,
+      previousAssigneeById?.get(change.issueId) ?? null,
+      ...(commentersByIssue.get(change.issueId) ?? []),
+    ]) {
+      if (!id || id === actorId) continue;
+      candidates.add(id);
+      allCandidateIds.add(id);
+    }
+    if (candidates.size > 0) {
+      candidatesByChange.set(change.id, candidates);
+    }
   }
+  if (allCandidateIds.size === 0) {
+    return { recipients: [], pushJobs: [] };
+  }
+
+  // Only people who are still in the group. Rows are not locked: the issues
+  // already are, and memberships are locked before issues.
+  const members = await tx.groupMember.findMany({
+    where: { groupId, userId: { in: Array.from(allCandidateIds) } },
+    select: { userId: true },
+  });
+  const activeMemberIds = new Set(members.map((member) => member.userId));
+  if (activeMemberIds.size === 0) {
+    return { recipients: [], pushJobs: [] };
+  }
+
+  const recipients = new Set<string>();
+  const pushJobs: BulkPushJob[] = [];
+  const notificationRows: {
+    recipientId: string;
+    issueId: number;
+    reason: "ACTIVITY";
+    changeId: number;
+  }[] = [];
+
+  for (const change of history) {
+    const candidates = candidatesByChange.get(change.id);
+    if (!candidates) continue;
+    const told: string[] = [];
+    for (const userId of Array.from(candidates)) {
+      if (!activeMemberIds.has(userId)) continue;
+      told.push(userId);
+      recipients.add(userId);
+      notificationRows.push({
+        recipientId: userId,
+        issueId: change.issueId,
+        reason: "ACTIVITY",
+        changeId: change.id,
+      });
+    }
+    if (told.length > 0) {
+      pushJobs.push({
+        issueId: change.issueId,
+        recipientIds: told,
+        events: [{ changeId: change.id }],
+      });
+    }
+  }
+  if (notificationRows.length === 0) {
+    return { recipients: [], pushJobs: [] };
+  }
+
+  await tx.notification.createMany({
+    data: notificationRows,
+    skipDuplicates: true,
+  });
 
   return { recipients: Array.from(recipients), pushJobs };
 }
@@ -176,6 +247,7 @@ export function bulkUpdateIssues({
           ])
         );
         const { recipients, pushJobs } = await notifyBulkChanges(tx, {
+          groupId,
           actorId: actor.userId,
           history,
           updatedById,
@@ -239,6 +311,7 @@ export function bulkUpdateIssues({
           changed.map((issue) => [issue.id, issue.assignedToUserId])
         );
         const { recipients, pushJobs } = await notifyBulkChanges(tx, {
+          groupId,
           actorId: actor.userId,
           history,
           updatedById,

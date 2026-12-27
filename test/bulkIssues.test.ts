@@ -344,6 +344,65 @@ describe("POST /api/groups/[groupId]/issues/bulk", () => {
     expect(sendPushMock).toHaveBeenCalledTimes(2);
   });
 
+  it("batches notifications and deduplicates recipients across multiple changed issues", async () => {
+    const thirdMember = await createUser("eli");
+    const formerMember = await createUser("fay");
+    await prisma.groupMember.createMany({
+      data: [{ groupId: group.id, userId: thirdMember.id }],
+    });
+    // issueA: author=owner, prevAssignee=member, comments by otherMember (twice) & formerMember.
+    // issueB: author=owner, prevAssignee=null, comments by member & otherMember.
+    await prisma.comment.createMany({
+      data: [
+        { issueId: issueA.id, authorId: otherMember.id, body: "First" },
+        { issueId: issueA.id, authorId: otherMember.id, body: "Second" },
+        { issueId: issueA.id, authorId: formerMember.id, body: "Left group" },
+        { issueId: issueB.id, authorId: member.id, body: "Looking" },
+        { issueId: issueB.id, authorId: otherMember.id, body: "Following" },
+      ],
+    });
+    signInAs(owner);
+
+    const res = await postBulk(group.id, {
+      issueIds: [issueA.id, issueB.id],
+      action: { type: "assign", assignedToUserId: thirdMember.id },
+    });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ count: 2 });
+
+    const notifications = await prisma.notification.findMany({
+      orderBy: [{ issueId: "asc" }, { recipientId: "asc" }],
+    });
+    const byIssue = (id: number) =>
+      notifications
+        .filter((n) => n.issueId === id)
+        .map((n) => n.recipientId)
+        .sort();
+    const expectedRecipients = [member.id, otherMember.id, thirdMember.id].sort();
+    expect(byIssue(issueA.id)).toEqual(expectedRecipients);
+    expect(byIssue(issueB.id)).toEqual(expectedRecipients);
+    expect(notifications.every((n) => n.reason === "ACTIVITY")).toBe(true);
+    // Actor (owner) and departed member (formerMember) are excluded.
+    expect(notifications.some((n) => n.recipientId === owner.id)).toBe(false);
+    expect(notifications.some((n) => n.recipientId === formerMember.id)).toBe(
+      false
+    );
+
+    const publishBodies = await flushAfter();
+    expect(publishBodies).toHaveLength(1);
+    const notifiedRooms = publishBodies[0].messages
+      .filter((m) => m.event === "notified")
+      .map((m) => m.room)
+      .sort();
+    // Each user receives a single realtime notified event across both issues.
+    expect(notifiedRooms).toEqual(
+      expectedRecipients.map((id) => `user:${id}`).sort()
+    );
+
+    // Push fires for each changed issue's subscribed recipients (member & otherMember).
+    expect(sendPushMock).toHaveBeenCalledTimes(4);
+  });
+
   it("bulk-updates priority and dueDate (set & clear) with IssueChange and no notification or push", async () => {
     signInAs(owner);
 
