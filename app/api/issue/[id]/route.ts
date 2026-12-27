@@ -17,7 +17,7 @@ export const PATCH = apiRoute<Context>(async (req, { params }) => {
   const { issue, actor } = await requireIssue((await params).id);
   const changes = patchIssueSchema.parse(await req.json());
   const updated = await updateIssue({ issueId: issue.id, actor, changes });
-  if (updated.changes.length > 0) {
+  if (updated.changes.length > 0 || updated.labelsChanged) {
     signal({
       groupId: issue.groupId,
       issueId: issue.id,
@@ -26,11 +26,13 @@ export const PATCH = apiRoute<Context>(async (req, { params }) => {
     const pushEvents = updated.changes
       .filter((change) => change.field === "STATUS" || change.field === "ASSIGNEE")
       .map((change) => ({ changeId: change.id }));
-    sendPush({
-      issueId: issue.id,
-      recipientIds: updated.recipients,
-      events: pushEvents,
-    });
+    if (pushEvents.length > 0) {
+      sendPush({
+        issueId: issue.id,
+        recipientIds: updated.recipients,
+        events: pushEvents,
+      });
+    }
   }
   return NextResponse.json({ issue: updated.issue });
 });

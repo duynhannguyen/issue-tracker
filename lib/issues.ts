@@ -3,19 +3,22 @@ import type { z } from "zod";
 import type { patchIssueSchema } from "@/app/validationSchema";
 import prisma from "@/prisma/client";
 import { AccessError } from "./access";
+import { parseIsoDate, toIsoDate } from "./dueDate";
 import { notifyInvolved } from "./notifications";
 import { canAssignIssue, canEditIssue, type Actor } from "./permissions";
 
 export type Tx = Prisma.TransactionClient;
 
 type Changes = z.infer<typeof patchIssueSchema>;
+type HistoryKey = Exclude<keyof Changes, "labelIds">;
 
-const HISTORY_FIELDS: Record<keyof Changes, IssueField> = {
+const HISTORY_FIELDS: Record<HistoryKey, IssueField> = {
   title: "TITLE",
   description: "DESCRIPTION",
   status: "STATUS",
   priority: "PRIORITY",
   assignedToUserId: "ASSIGNEE",
+  dueDate: "DUE_DATE",
 };
 
 /**
@@ -41,16 +44,24 @@ export function updateIssue({
   issueId: number;
   actor: Actor;
   changes: Changes;
-}): Promise<{ issue: Issue; changes: IssueChange[]; recipients: string[] }> {
+}): Promise<{
+  issue: Issue;
+  changes: IssueChange[];
+  recipients: string[];
+  labelsChanged: boolean;
+}> {
   return prisma.$transaction(async (tx) => {
-    const { assignedToUserId, ...content } = changes;
+    const { assignedToUserId, labelIds, ...content } = changes;
     // Lock order: GroupMember before Issue, the same as `removeMember`.
     const isMember =
       typeof assignedToUserId === "string" &&
       (await lockMembership(tx, issueId, assignedToUserId));
     const issue = await lockIssue(tx, issueId);
 
-    if (Object.keys(content).length > 0 && !canEditIssue(actor, issue)) {
+    const hasContentEdit =
+      Object.values(content).some((value) => value !== undefined) ||
+      labelIds !== undefined;
+    if (hasContentEdit && !canEditIssue(actor, issue)) {
       throw new AccessError(403, "You can't edit this issue");
     }
     if (assignedToUserId !== undefined && !canAssignIssue(actor, issue)) {
@@ -64,15 +75,70 @@ export function updateIssue({
       throw new AccessError(400, "Assignee must be a group member");
     }
 
-    const fields = (Object.keys(changes) as (keyof Changes)[]).filter(
-      (field) => changes[field] !== undefined && changes[field] !== issue[field]
+    let labelsChanged = false;
+    if (labelIds !== undefined) {
+      const uniqueLabelIds = Array.from(new Set(labelIds));
+      if (uniqueLabelIds.length > 0) {
+        const count = await tx.label.count({
+          where: { groupId: issue.groupId, id: { in: uniqueLabelIds } },
+        });
+        if (count !== uniqueLabelIds.length) {
+          throw new AccessError(400, "Invalid label");
+        }
+      }
+      const existing = await tx.issueLabel.findMany({
+        where: { issueId },
+        select: { labelId: true },
+      });
+      const existingSet = new Set(existing.map((row) => row.labelId));
+      const nextSet = new Set(uniqueLabelIds);
+      const toAdd = uniqueLabelIds.filter((id) => !existingSet.has(id));
+      const toRemove = existing
+        .map((row) => row.labelId)
+        .filter((id) => !nextSet.has(id));
+      if (toRemove.length > 0) {
+        await tx.issueLabel.deleteMany({
+          where: { issueId, labelId: { in: toRemove } },
+        });
+      }
+      if (toAdd.length > 0) {
+        await tx.issueLabel.createMany({
+          data: toAdd.map((labelId) => ({ issueId, labelId })),
+        });
+      }
+      labelsChanged = toAdd.length > 0 || toRemove.length > 0;
+    }
+
+    const scalarChanges: Omit<Changes, "labelIds"> = {
+      ...content,
+      assignedToUserId,
+    };
+    const currentDueIso = toIsoDate(issue.dueDate);
+    const fields = (Object.keys(scalarChanges) as HistoryKey[]).filter(
+      (field) => {
+        const next = scalarChanges[field];
+        if (next === undefined) return false;
+        if (field === "dueDate") return next !== currentDueIso;
+        return next !== issue[field];
+      }
     );
     // Writing nothing keeps `updatedAt` as it was.
-    if (fields.length === 0) return { issue, changes: [], recipients: [] };
+    if (fields.length === 0) {
+      return { issue, changes: [], recipients: [], labelsChanged };
+    }
 
     const updated = await tx.issue.update({
       where: { id: issueId },
-      data: Object.fromEntries(fields.map((field) => [field, changes[field]])),
+      data: Object.fromEntries(
+        fields.map((field) => [
+          field,
+          field === "dueDate"
+            ? scalarChanges.dueDate
+              ? parseIsoDate(scalarChanges.dueDate)
+              : null
+            : scalarChanges[field],
+        ])
+      ),
     });
     const history = await tx.issueChange.createManyAndReturn({
       data: fields.map((field) => ({
@@ -81,8 +147,8 @@ export function updateIssue({
         field: HISTORY_FIELDS[field],
         // A description is too long to keep twice.
         ...(field !== "description" && {
-          oldValue: issue[field],
-          newValue: changes[field],
+          oldValue: field === "dueDate" ? currentDueIso : issue[field],
+          newValue: scalarChanges[field],
         }),
       })),
     });
@@ -104,6 +170,7 @@ export function updateIssue({
       changes: history,
       // A person can be told about both changes.
       recipients: Array.from(new Set(recipients)),
+      labelsChanged,
     };
   });
 }

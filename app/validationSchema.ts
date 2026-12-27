@@ -7,10 +7,12 @@ import {
   MAX_FILE_SIZE_BYTES,
   MAX_FILE_SIZE_LABEL,
 } from "@/lib/attachmentsConstants";
+import { parseIsoDate } from "@/lib/dueDate";
 import { MAX_ID } from "@/lib/id";
 import {
   LABEL_COLORS,
   MAX_LABEL_NAME_LENGTH,
+  MAX_LABELS_PER_ISSUE,
 } from "@/lib/issueLabelsConstants";
 import { PRIORITIES, STATUSES } from "@/lib/labels";
 import {
@@ -41,11 +43,25 @@ const status = z.enum(STATUSES, {
   errorMap: () => ({ message: "Status must be OPEN, IN_PROGRESS, or CLOSED" }),
 });
 
+export const isoDateSchema = z
+  .string()
+  .refine((v) => parseIsoDate(v) !== null, "Invalid due date");
+
+export const labelIdsSchema = z
+  .array(z.number().int().positive().max(MAX_ID))
+  .max(MAX_LABELS_PER_ISSUE)
+  .transform((ids) => Array.from(new Set(ids)));
+
+const dueDateField = isoDateSchema.nullable().optional();
+const labelIdsField = labelIdsSchema.optional();
+
 export const createIssueSchema = z.object({
   title,
   description,
   priority,
   groupId: z.number().int().positive(),
+  dueDate: dueDateField,
+  labelIds: labelIdsField,
 });
 
 export const updateIssueSchema = z.object({
@@ -53,6 +69,8 @@ export const updateIssueSchema = z.object({
   description,
   status,
   priority,
+  dueDate: dueDateField,
+  labelIds: labelIdsField,
 });
 
 export const patchIssueSchema = updateIssueSchema.partial().extend({

@@ -438,6 +438,70 @@ describe("push notifications", () => {
     );
   });
 
+  it("never pushes when only dueDate or labelIds change", async () => {
+    const label = await prisma.label.create({
+      data: { groupId: group.id, name: "Backend", color: "purple" },
+    });
+    await prisma.pushSubscription.create({
+      data: {
+        userId: member.id,
+        endpoint: validSub(1).endpoint,
+        p256dh: validSub(1).keys.p256dh,
+        auth: validSub(1).keys.auth,
+      },
+    });
+    signInAs(owner);
+
+    // Assign member first so member is an involved subscriber.
+    await callWithMethod(
+      patchIssue,
+      "PATCH",
+      { assignedToUserId: member.id },
+      { id: String(issue.id) }
+    );
+    await runQueuedPush();
+    const notiCountAfterAssign = await prisma.notification.count();
+    sendPushMock.mockClear();
+
+    const dueRes = await callWithMethod(
+      patchIssue,
+      "PATCH",
+      { dueDate: "2026-12-30" },
+      { id: String(issue.id) }
+    );
+    expect(dueRes.status).toBe(200);
+    await runQueuedPush();
+    expect(sendPushMock).not.toHaveBeenCalled();
+    expect(
+      (await prisma.issue.findUniqueOrThrow({ where: { id: issue.id } }))
+        .dueDate
+    ).toEqual(new Date("2026-12-30T00:00:00.000Z"));
+
+    const labelRes = await callWithMethod(
+      patchIssue,
+      "PATCH",
+      { labelIds: [label.id] },
+      { id: String(issue.id) }
+    );
+    expect(labelRes.status).toBe(200);
+    await runQueuedPush();
+    expect(sendPushMock).not.toHaveBeenCalled();
+    expect(
+      await prisma.issueLabel.findMany({ where: { issueId: issue.id } })
+    ).toEqual([{ issueId: issue.id, labelId: label.id }]);
+
+    const clearRes = await callWithMethod(
+      patchIssue,
+      "PATCH",
+      { dueDate: null, labelIds: [] },
+      { id: String(issue.id) }
+    );
+    expect(clearRes.status).toBe(200);
+    await runQueuedPush();
+    expect(sendPushMock).not.toHaveBeenCalled();
+    expect(await prisma.notification.count()).toBe(notiCountAfterAssign);
+  });
+
   it("skips demo/fake/read rows and deletes 410 or unsafe DB endpoints", async () => {
     await prisma.pushSubscription.createMany({
       data: [

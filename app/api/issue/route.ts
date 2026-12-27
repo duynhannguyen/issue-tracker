@@ -1,16 +1,45 @@
 import { NextResponse } from "next/server";
 import { createIssueSchema } from "@/app/validationSchema";
-import { apiRoute, requireMembership, requireUser } from "@/lib/access";
+import {
+  AccessError,
+  apiRoute,
+  requireMembership,
+  requireUser,
+} from "@/lib/access";
+import { parseIsoDate } from "@/lib/dueDate";
 import { signal } from "@/lib/realtime";
 import prisma from "@/prisma/client";
 
 export const POST = apiRoute(async (req) => {
   await requireUser();
-  const { groupId, ...content } = createIssueSchema.parse(await req.json());
+  const { groupId, dueDate, labelIds, ...content } = createIssueSchema.parse(
+    await req.json()
+  );
   const { user, group } = await requireMembership(groupId);
+  const uniqueLabelIds = Array.from(new Set(labelIds ?? []));
 
-  const issue = await prisma.issue.create({
-    data: { ...content, groupId: group.id, authorId: user.id },
+  const issue = await prisma.$transaction(async (tx) => {
+    if (uniqueLabelIds.length > 0) {
+      const count = await tx.label.count({
+        where: { groupId: group.id, id: { in: uniqueLabelIds } },
+      });
+      if (count !== uniqueLabelIds.length) {
+        throw new AccessError(400, "Invalid label");
+      }
+    }
+    return tx.issue.create({
+      data: {
+        ...content,
+        groupId: group.id,
+        authorId: user.id,
+        dueDate: dueDate ? parseIsoDate(dueDate) : null,
+        ...(uniqueLabelIds.length > 0 && {
+          labels: {
+            create: uniqueLabelIds.map((labelId) => ({ labelId })),
+          },
+        }),
+      },
+    });
   });
   signal({ groupId: group.id, issueId: issue.id });
 
