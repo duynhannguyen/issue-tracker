@@ -4,6 +4,8 @@ import type { NotificationDto } from "./notifications";
 
 export const STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
 export const PRIORITIES = ["HIGH", "MEDIUM", "LOW"] as const;
+/** Sentinel value for Radix Select items representing no assignee. */
+export const UNASSIGNED_VALUE = "unassigned";
 
 export const STATUS_LABELS: Record<Status, string> = {
   OPEN: "Open",

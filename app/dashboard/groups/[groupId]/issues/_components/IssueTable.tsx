@@ -1,22 +1,57 @@
-import type { Issue, User } from "@prisma/client";
+"use client";
+
+import type { Priority, Status } from "@prisma/client";
 import { ArrowDownIcon, ArrowUpIcon } from "@radix-ui/react-icons";
 import { Table, Text } from "@radix-ui/themes";
+import { useQuery } from "@tanstack/react-query";
+import axios from "axios";
 import classNames from "classnames";
 import Link from "next/link";
-import { PriorityLabel, StatusBadge, UserAvatar } from "@/app/_components";
+import { useRouter } from "next/navigation";
+import { useOptimistic, useTransition } from "react";
+import toast from "react-hot-toast";
+import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
+import type { MemberDto } from "@/lib/groups";
 import {
   type IssueListQuery,
   issueQueryString,
   type SortField,
 } from "@/lib/issueQuery";
+import { UNASSIGNED_VALUE } from "@/lib/labels";
+import { AssigneeMenu, PriorityMenu, StatusMenu } from "./IssueMenus";
+
+export type IssueTableRow = {
+  id: number;
+  title: string;
+  status: Status;
+  priority: Priority;
+  authorName: string | null;
+  assignedToUserId: string | null;
+  assignee: {
+    name: string | null;
+    email: string | null;
+    image: string | null;
+  } | null;
+  canEdit: boolean;
+  canAssign: boolean;
+  createdAtLabel: string;
+};
 
 type Props = {
   query: IssueListQuery;
-  issues: (Issue & {
-    author: Pick<User, "name">;
-    assignedToUser: Pick<User, "name" | "email" | "image"> | null;
-  })[];
+  groupId: number;
+  issues: IssueTableRow[];
 };
+
+type OptimisticAction =
+  | { type: "status"; issueId: number; status: Status }
+  | { type: "priority"; issueId: number; priority: Priority }
+  | {
+      type: "assign";
+      issueId: number;
+      assignedToUserId: string | null;
+      assignee: IssueTableRow["assignee"];
+    };
 
 // On phones the first column shows the status and the priority too.
 const WIDE_ONLY = "hidden md:table-cell";
@@ -29,103 +64,211 @@ const columns: { title: string; sort?: SortField; className?: string }[] = [
   { title: "Created", sort: "createdAt", className: WIDE_ONLY },
 ];
 
-const IssueTable = ({ issues, query }: Props) => (
-  <div className="panel overflow-hidden">
-    <Table.Root>
-      <Table.Header className="bg-[--gray-2]">
-        <Table.Row>
-          {columns.map(({ title, sort, className }) => {
-            const sorted = query.orderBy === sort;
-            const ascending = sorted && query.dir === "asc";
-            return (
-              <Table.ColumnHeaderCell
-                key={title}
-                className={className}
-                aria-sort={
-                  sorted ? (ascending ? "ascending" : "descending") : undefined
-                }
-              >
-                {sort ? (
-                  <Link
-                    href={
-                      issueQueryString(query, {
-                        orderBy: sort,
-                        dir: ascending ? "desc" : "asc",
-                        page: 1,
-                      }) || "?"
-                    }
-                    className="hover:underline"
-                  >
-                    {title}{" "}
-                    {sorted &&
-                      (ascending ? (
-                        <ArrowUpIcon className="inline" aria-hidden />
-                      ) : (
-                        <ArrowDownIcon className="inline" aria-hidden />
-                      ))}
-                  </Link>
-                ) : (
-                  title
-                )}
-              </Table.ColumnHeaderCell>
-            );
-          })}
-        </Table.Row>
-      </Table.Header>
+const IssueTable = ({ issues, query, groupId }: Props) => {
+  const router = useRouter();
+  const [, startSaving] = useTransition();
+  const [shown, applyOptimistic] = useOptimistic(
+    issues,
+    (state, action: OptimisticAction) =>
+      state.map((issue) => {
+        if (issue.id !== action.issueId) return issue;
+        if (action.type === "status") {
+          return { ...issue, status: action.status };
+        }
+        if (action.type === "priority") {
+          return { ...issue, priority: action.priority };
+        }
+        return {
+          ...issue,
+          assignedToUserId: action.assignedToUserId,
+          assignee: action.assignee,
+        };
+      })
+  );
+  const { data: members } = useQuery<MemberDto[]>({
+    queryKey: ["members", groupId],
+    queryFn: () =>
+      axios
+        .get(`/api/groups/${groupId}/members`)
+        .then((res) => res.data.members),
+  });
 
-      <Table.Body>
-        {issues.map((issue) => (
-          <Table.Row
-            key={issue.id}
-            align="center"
-            className="hover:bg-[--gray-2]"
-          >
-            <Table.Cell className="space-y-1 [overflow-wrap:anywhere]">
-              <Link
-                href={`/issues/${issue.id}`}
-                className="font-medium hover:underline"
-              >
-                {issue.title}
-              </Link>
-              <Text as="div" color="gray" size="1">
-                Created by {issue.author.name}
-              </Text>
-              <div className="flex items-center gap-3 pt-1 md:hidden">
-                <StatusBadge status={issue.status} />
-                <PriorityLabel priority={issue.priority} />
-              </div>
-            </Table.Cell>
-            <Table.Cell className={WIDE_ONLY}>
-              <StatusBadge status={issue.status} />
-            </Table.Cell>
-            <Table.Cell className={WIDE_ONLY}>
-              <PriorityLabel priority={issue.priority} />
-            </Table.Cell>
-            <Table.Cell className={WIDE_ONLY}>
-              <Assignee user={issue.assignedToUser} />
-            </Table.Cell>
-            <Table.Cell className={classNames(WIDE_ONLY, "whitespace-nowrap")}>
-              {issue.createdAt.toDateString()}
-            </Table.Cell>
-          </Table.Row>
-        ))}
-      </Table.Body>
-    </Table.Root>
-  </div>
-);
+  const updateStatus = (issueId: number, from: Status, status: Status) => {
+    if (status === from) return;
+    startSaving(async () => {
+      applyOptimistic({ type: "status", issueId, status });
+      try {
+        await axios.patch(`/api/issue/${issueId}`, { status });
+        toast.success("Status updated");
+        router.refresh();
+      } catch (error) {
+        toast.error(apiErrorMessage(error));
+      }
+    });
+  };
 
-const Assignee = ({
-  user,
-}: {
-  user: Props["issues"][number]["assignedToUser"];
-}) => {
-  if (!user) return <Text color="gray">Unassigned</Text>;
-  const name = user.name ?? user.email;
+  const updatePriority = (
+    issueId: number,
+    from: Priority,
+    priority: Priority
+  ) => {
+    if (priority === from) return;
+    startSaving(async () => {
+      applyOptimistic({ type: "priority", issueId, priority });
+      try {
+        await axios.patch(`/api/issue/${issueId}`, { priority });
+        toast.success("Priority updated");
+        router.refresh();
+      } catch (error) {
+        toast.error(apiErrorMessage(error));
+      }
+    });
+  };
+
+  const updateAssignee = (issue: IssueTableRow, value: string) => {
+    const userId = value === UNASSIGNED_VALUE ? null : value;
+    if (userId === issue.assignedToUserId) return;
+    const picked = userId
+      ? (members?.find((m) => m.id === userId) ?? null)
+      : null;
+    const assignee = picked
+      ? { name: picked.name, email: picked.email, image: picked.image }
+      : null;
+    startSaving(async () => {
+      applyOptimistic({
+        type: "assign",
+        issueId: issue.id,
+        assignedToUserId: userId,
+        assignee,
+      });
+      try {
+        await axios.patch(`/api/issue/${issue.id}`, {
+          assignedToUserId: userId,
+        });
+        toast.success("Assignee updated");
+        router.refresh();
+      } catch (error) {
+        toast.error(apiErrorMessage(error));
+      }
+    });
+  };
+
   return (
-    <span className="flex items-center gap-2">
-      <UserAvatar name={name} image={user.image} />
-      <span className="max-w-[8rem] truncate">{name}</span>
-    </span>
+    <div className="panel overflow-hidden">
+      <Table.Root>
+        <Table.Header className="bg-[--gray-2]">
+          <Table.Row>
+            {columns.map(({ title, sort, className }) => {
+              const sorted = query.orderBy === sort;
+              const ascending = sorted && query.dir === "asc";
+              return (
+                <Table.ColumnHeaderCell
+                  key={title}
+                  className={className}
+                  aria-sort={
+                    sorted ? (ascending ? "ascending" : "descending") : undefined
+                  }
+                >
+                  {sort ? (
+                    <Link
+                      href={
+                        issueQueryString(query, {
+                          orderBy: sort,
+                          dir: ascending ? "desc" : "asc",
+                          page: 1,
+                        }) || "?"
+                      }
+                      className="hover:underline"
+                    >
+                      {title}{" "}
+                      {sorted &&
+                        (ascending ? (
+                          <ArrowUpIcon className="inline" aria-hidden />
+                        ) : (
+                          <ArrowDownIcon className="inline" aria-hidden />
+                        ))}
+                    </Link>
+                  ) : (
+                    title
+                  )}
+                </Table.ColumnHeaderCell>
+              );
+            })}
+          </Table.Row>
+        </Table.Header>
+
+        <Table.Body>
+          {shown.map((issue) => (
+            <Table.Row
+              key={issue.id}
+              align="center"
+              className="hover:bg-[--gray-2]"
+            >
+              <Table.Cell className="space-y-1 [overflow-wrap:anywhere]">
+                <Link
+                  href={`/issues/${issue.id}`}
+                  className="font-medium hover:underline"
+                >
+                  {issue.title}
+                </Link>
+                <Text as="div" color="gray" size="1">
+                  Created by {issue.authorName}
+                </Text>
+                <div className="flex flex-wrap items-center gap-3 pt-1 md:hidden">
+                  <StatusMenu
+                    status={issue.status}
+                    canEdit={issue.canEdit}
+                    variant="badge"
+                    onChange={(status) =>
+                      updateStatus(issue.id, issue.status, status)
+                    }
+                  />
+                  <PriorityMenu
+                    priority={issue.priority}
+                    canEdit={issue.canEdit}
+                    onChange={(priority) =>
+                      updatePriority(issue.id, issue.priority, priority)
+                    }
+                  />
+                </div>
+              </Table.Cell>
+              <Table.Cell className={WIDE_ONLY}>
+                <StatusMenu
+                  status={issue.status}
+                  canEdit={issue.canEdit}
+                  variant="badge"
+                  onChange={(status) =>
+                    updateStatus(issue.id, issue.status, status)
+                  }
+                />
+              </Table.Cell>
+              <Table.Cell className={WIDE_ONLY}>
+                <PriorityMenu
+                  priority={issue.priority}
+                  canEdit={issue.canEdit}
+                  onChange={(priority) =>
+                    updatePriority(issue.id, issue.priority, priority)
+                  }
+                />
+              </Table.Cell>
+              <Table.Cell className={WIDE_ONLY}>
+                <AssigneeMenu
+                  assignedToUserId={issue.assignedToUserId}
+                  assignee={issue.assignee}
+                  canAssign={issue.canAssign}
+                  members={members}
+                  maxNameWidthClass="max-w-[8rem]"
+                  onChange={(value) => updateAssignee(issue, value)}
+                />
+              </Table.Cell>
+              <Table.Cell className={classNames(WIDE_ONLY, "whitespace-nowrap")}>
+                {issue.createdAtLabel}
+              </Table.Cell>
+            </Table.Row>
+          ))}
+        </Table.Body>
+      </Table.Root>
+    </div>
   );
 };
 

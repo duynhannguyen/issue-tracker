@@ -9,6 +9,7 @@ import { Skeleton } from "@/app/_components";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { reread } from "@/app/helper/reread";
 import type { MemberDto } from "@/lib/groups";
+import { UNASSIGNED_VALUE } from "@/lib/labels";
 
 type AssignSelectProps = {
   issueId: number;
@@ -16,8 +17,6 @@ type AssignSelectProps = {
   assignedToUserId: string | null;
   disabled: boolean;
 };
-
-const NOBODY = "unassigned"; // Radix Select has no empty value
 
 const AssignSelect = ({
   issueId,
@@ -45,7 +44,7 @@ const AssignSelect = ({
 
   const assign = (value: string) =>
     startSaving(async () => {
-      const userId = value === NOBODY ? null : value;
+      const userId = value === UNASSIGNED_VALUE ? null : value;
       setAssignee(userId);
       try {
         await axios.patch(`/api/issue/${issueId}`, {
@@ -72,13 +71,13 @@ const AssignSelect = ({
       )}
       {members && (
         <Select.Root
-          value={assignee ?? NOBODY}
+          value={assignee ?? UNASSIGNED_VALUE}
           onValueChange={assign}
           disabled={disabled || isSaving}
         >
           <Select.Trigger aria-labelledby={labelId} className="w-full" />
           <Select.Content>
-            <Select.Item value={NOBODY}>Unassigned</Select.Item>
+            <Select.Item value={UNASSIGNED_VALUE}>Unassigned</Select.Item>
             {members.map((member) => (
               <Select.Item key={member.id} value={member.id}>
                 {member.name ?? member.email}

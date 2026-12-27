@@ -1,9 +1,11 @@
 import type { Group, Priority, Status, User } from "@prisma/client";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  assignIssue,
   BOARD_LIMIT,
   type BoardColumn,
   type BoardIssue,
+  changePriority,
   compareBoardIssues,
   getBoard,
   moveIssue,
@@ -22,6 +24,8 @@ const card = (
   status,
   priority,
   canMove: true,
+  canAssign: true,
+  assignedToUserId: null,
   assignee: null,
 });
 
@@ -68,6 +72,63 @@ describe("moveIssue", () => {
     const before = columns();
     moveIssue(before, 5, "CLOSED");
     expect(before).toEqual(columns());
+  });
+});
+
+describe("assignIssue", () => {
+  const assignee = { name: "Ben", email: "ben@test.dev", image: null };
+
+  it("updates the assignee on the matching card without changing other columns", () => {
+    const before = columns();
+    const updated = assignIssue(before, 5, "u-ben", assignee);
+    expect(updated[0].issues[0]).toMatchObject({
+      id: 5,
+      assignedToUserId: "u-ben",
+      assignee,
+    });
+    expect(updated[0].issues[1].assignedToUserId).toBeNull();
+    expect(updated[1]).toBe(before[1]);
+    expect(before[0].issues[0].assignedToUserId).toBeNull();
+  });
+
+  it("unassigns a card and preserves column totals", () => {
+    const assigned = assignIssue(columns(), 5, "u-ben", assignee);
+    const cleared = assignIssue(assigned, 5, null, null);
+    expect(cleared[0].issues[0]).toMatchObject({
+      assignedToUserId: null,
+      assignee: null,
+    });
+    expect(cleared.map((c) => c.total)).toEqual([2, 7, 0]);
+  });
+
+  it("returns the same columns when unchanged or unknown", () => {
+    const before = columns();
+    expect(assignIssue(before, 5, null, null)).toBe(before);
+    expect(assignIssue(before, 99, "u-ben", assignee)).toBe(before);
+  });
+});
+
+describe("changePriority", () => {
+  it("updates the priority and re-sorts the column without changing others", () => {
+    const before = columns();
+    const updated = changePriority(before, 2, "HIGH");
+    expect(updated[0].issues.map((c) => [c.id, c.priority])).toEqual([
+      [5, "HIGH"],
+      [2, "HIGH"],
+    ]);
+    const lowered = changePriority(before, 5, "LOW");
+    expect(lowered[0].issues.map((c) => [c.id, c.priority])).toEqual([
+      [2, "MEDIUM"],
+      [5, "LOW"],
+    ]);
+    expect(lowered[1]).toBe(before[1]);
+    expect(before[0].issues[0].priority).toBe("HIGH");
+  });
+
+  it("returns the same columns when unchanged or unknown", () => {
+    const before = columns();
+    expect(changePriority(before, 5, "HIGH")).toBe(before);
+    expect(changePriority(before, 99, "LOW")).toBe(before);
   });
 });
 
@@ -182,6 +243,27 @@ describe("getBoard", () => {
     await add({ title: "hidden" }, elsewhere);
     const [open] = await getBoard(group.id, actorOf(owner, "OWNER"));
     expect(open.issues).toHaveLength(1);
+    expect(open.issues[0].assignedToUserId).toBe(member.id);
     expect(open.issues[0].assignee).toMatchObject({ name: "ben" });
+  });
+
+  it("lets owner assign every card, and member only cards they authored", async () => {
+    await add({ title: "mine", author: member });
+    await add({ title: "assigned to me", assignee: member });
+    await add({ title: "not mine", author: other });
+    const canAssign = async (user: User, role: "OWNER" | "MEMBER") => {
+      const [open] = await getBoard(group.id, actorOf(user, role));
+      return Object.fromEntries(open.issues.map((c) => [c.title, c.canAssign]));
+    };
+    expect(await canAssign(owner, "OWNER")).toEqual({
+      mine: true,
+      "assigned to me": true,
+      "not mine": true,
+    });
+    expect(await canAssign(member, "MEMBER")).toEqual({
+      mine: true,
+      "assigned to me": false,
+      "not mine": false,
+    });
   });
 });
