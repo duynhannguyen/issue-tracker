@@ -22,6 +22,7 @@ import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { notificationText } from "@/lib/labels";
 import type { NotificationDto, NotificationList } from "@/lib/notifications";
 import { newestUnseen } from "./newestUnseen";
+import PushToggle from "./PushToggle";
 
 /** A toast that links to the issue, unless the user is looking at it. */
 const announce = (notification: NotificationDto) => {
@@ -165,6 +166,7 @@ const NotificationMenu = () => {
             Mark all as read
           </DropdownMenu.Item>
         </Flex>
+        <PushToggle />
         <DropdownMenu.Separator />
 
         {failed && (

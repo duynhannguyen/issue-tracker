@@ -3,7 +3,7 @@ import { type BoardColumn, BOARD_LIMIT } from "./boardCards";
 import { issueWhere } from "./issueQuery";
 import { STATUSES } from "./labels";
 import { countIssues } from "./overview";
-import { type Actor, canEditIssue } from "./permissions";
+import { type Actor, canAssignIssue, canEditIssue } from "./permissions";
 
 export * from "./boardCards";
 
@@ -40,6 +40,8 @@ export async function getBoard(
     issues: lists[i].map(({ assignedToUser, authorId, assignedToUserId, ...issue }) => ({
       ...issue,
       canMove: canEditIssue(actor, { authorId, assignedToUserId }),
+      canAssign: canAssignIssue(actor, { authorId, assignedToUserId }),
+      assignedToUserId,
       assignee: assignedToUser,
     })),
   }));

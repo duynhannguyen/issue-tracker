@@ -12,6 +12,9 @@ export type BoardIssue = {
   priority: Priority;
   /** Whether the person may change the status. The server checks again. */
   canMove: boolean;
+  /** Whether the person may change the assignee. The server checks again. */
+  canAssign: boolean;
+  assignedToUserId: string | null;
   assignee: {
     name: string | null;
     email: string | null;
@@ -67,4 +70,61 @@ export function moveIssue(
     }
     return column;
   });
+}
+
+/**
+ * The columns after a card's priority changed, keeping column sort order.
+ * Gives back the same array when the card is missing or already has that priority.
+ */
+export function changePriority(
+  columns: BoardColumn[],
+  issueId: number,
+  priority: Priority
+): BoardColumn[] {
+  const card = columns
+    .flatMap((column) => column.issues)
+    .find((issue) => issue.id === issueId);
+  if (!card || card.priority === priority) return columns;
+
+  return columns.map((column) =>
+    column.status === card.status
+      ? {
+          ...column,
+          issues: column.issues
+            .map((issue) =>
+              issue.id === issueId ? { ...issue, priority } : issue
+            )
+            .sort(compareBoardIssues),
+        }
+      : column
+  );
+}
+
+/**
+ * The columns after a card's assignee changed. Gives back the same array when
+ * the card is missing or already has the same assignee.
+ */
+export function assignIssue(
+  columns: BoardColumn[],
+  issueId: number,
+  assignedToUserId: string | null,
+  assignee: BoardIssue["assignee"]
+): BoardColumn[] {
+  const card = columns
+    .flatMap((column) => column.issues)
+    .find((issue) => issue.id === issueId);
+  if (!card || card.assignedToUserId === assignedToUserId) return columns;
+
+  return columns.map((column) =>
+    column.status === card.status
+      ? {
+          ...column,
+          issues: column.issues.map((issue) =>
+            issue.id === issueId
+              ? { ...issue, assignedToUserId, assignee }
+              : issue
+          ),
+        }
+      : column
+  );
 }

@@ -4,6 +4,8 @@ import type { NotificationDto } from "./notifications";
 
 export const STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
 export const PRIORITIES = ["HIGH", "MEDIUM", "LOW"] as const;
+/** Sentinel value for Radix Select items representing no assignee. */
+export const UNASSIGNED_VALUE = "unassigned";
 
 export const STATUS_LABELS: Record<Status, string> = {
   OPEN: "Open",
@@ -55,6 +57,10 @@ export function notificationText(n: NotificationDto): string {
   const title = `"${n.issueTitle}"`;
   switch (n.kind) {
     case "COMMENT":
+      if (n.reason === "MENTION") {
+        return `${n.actorName} mentioned you in ${title}`;
+      }
+      if (n.reason === "REPLY") return `${n.actorName} replied in ${title}`;
       return `${n.actorName} commented on ${title}`;
     case "STATUS":
       return `${n.actorName} changed ${title} to ${STATUS_LABELS[n.status]}`;

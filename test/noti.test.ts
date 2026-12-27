@@ -202,7 +202,7 @@ describe("GET /api/noti", () => {
           assignedToYou: false,
         },
         { ...about, kind: "STATUS", status: "CLOSED" },
-        { ...about, kind: "COMMENT" },
+        { ...about, kind: "COMMENT", reason: "ACTIVITY" },
       ],
     });
     expect((await list(member)).notifications).toMatchObject([

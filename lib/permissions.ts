@@ -41,6 +41,11 @@ export function canDeleteComment(
   return isOwner(actor) || comment.authorId === actor.userId;
 }
 
+/** Any group member can react to a comment. */
+export function canReactToComment(_actor: Actor): boolean {
+  return true;
+}
+
 /** Invite people, cancel invites and remove members. */
 export function canManageMembers(actor: Actor): boolean {
   return isOwner(actor);

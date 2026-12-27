@@ -38,3 +38,45 @@ test("a new issue shows in the list", async ({ page }) => {
 
   await expect(page.getByRole("link", { name: title })).toBeVisible();
 });
+
+test("inline status, priority, and assignee menus work in the list view", async ({
+  page,
+}) => {
+  const title = uniqueTitle("List inline");
+  await createIssue(page, title);
+
+  const row = page.locator("tbody tr").filter({ hasText: title });
+  await expect(row).toBeVisible();
+
+  await row.getByRole("button", { name: "Change status" }).click();
+  const moved = page.waitForResponse(
+    (res) => res.request().method() === "PATCH" && res.url().includes("/api/issue/")
+  );
+  await page.getByRole("menuitemradio", { name: "In progress" }).click();
+  expect((await moved).ok()).toBe(true);
+
+  await row.getByRole("button", { name: "Change priority" }).click();
+  const prioritized = page.waitForResponse(
+    (res) => res.request().method() === "PATCH" && res.url().includes("/api/issue/")
+  );
+  await page.getByRole("menuitemradio", { name: "High" }).click();
+  expect((await prioritized).ok()).toBe(true);
+
+  await row.getByRole("button", { name: "Change assignee" }).click();
+  const assigned = page.waitForResponse(
+    (res) => res.request().method() === "PATCH" && res.url().includes("/api/issue/")
+  );
+  await page.getByRole("menuitemradio", { name: "Long Pham" }).click();
+  expect((await assigned).ok()).toBe(true);
+
+  await page.reload();
+  await expect(row.getByRole("button", { name: "Change status" })).toContainText(
+    "In progress"
+  );
+  await expect(row.getByRole("button", { name: "Change priority" })).toContainText(
+    "High"
+  );
+  await expect(row.getByRole("button", { name: "Change assignee" })).toContainText(
+    "Long Pham"
+  );
+});

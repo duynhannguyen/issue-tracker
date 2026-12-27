@@ -7,6 +7,7 @@ import {
   DEMO_GROUP_NAME,
   FAKE_EMAIL_DOMAIN,
 } from "./demo";
+import { formatMention } from "./mentions";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
@@ -104,9 +105,12 @@ export async function seedDemo(
       // between two resets.
       await tx.account.deleteMany({ where: { userId: demo.id } });
       await tx.session.deleteMany({ where: { userId: demo.id } });
+      await tx.pushSubscription.deleteMany({ where: { userId: demo.id } });
       await tx.invitation.deleteMany({ where: { email: DEMO_EMAIL } });
       await tx.groupMember.deleteMany({ where: { userId: demo.id } });
       await tx.notification.deleteMany({ where: { recipientId: demo.id } });
+      await tx.commentMention.deleteMany({ where: { userId: demo.id } });
+      await tx.commentReaction.deleteMany({ where: { userId: demo.id } });
       await tx.comment.deleteMany({ where: { authorId: demo.id } });
       await tx.issueChange.deleteMany({ where: { actorId: demo.id } });
       await tx.issue.updateMany({
@@ -175,7 +179,10 @@ export async function seedDemo(
         data: commented.map((issue, k) => ({
           issueId: issue.id,
           authorId: people[1 + (k % 2)].id,
-          body: COMMENTS[k % COMMENTS.length],
+          body:
+            k === 0
+              ? `${formatMention("Demo", demo.id)} ${COMMENTS[0]}`
+              : COMMENTS[k % COMMENTS.length],
           createdAt: new Date(issue.createdAt.getTime() + DAY_MS / 2),
         })),
       });
@@ -217,12 +224,38 @@ export async function seedDemo(
         where: inGroup,
         orderBy: { id: "asc" },
       });
+      if (comments[0]) {
+        await tx.commentMention.create({
+          data: { commentId: comments[0].id, userId: demo.id },
+        });
+        await tx.comment.createMany({
+          data: [
+            {
+              issueId: comments[0].issueId,
+              authorId: demo.id,
+              parentId: comments[0].id,
+              body: "Good catch, I can reproduce this on Safari 17.4 too.",
+              createdAt: new Date(comments[0].createdAt.getTime() + 60 * 60 * 1000),
+            },
+            {
+              issueId: comments[0].issueId,
+              authorId: mai.id,
+              parentId: comments[0].id,
+              body: "Confirmed — looks like the click handler returns early there.",
+              createdAt: new Date(
+                comments[0].createdAt.getTime() + 2 * 60 * 60 * 1000
+              ),
+            },
+          ],
+        });
+      }
       await tx.notification.createMany({
         data: [
-          ...comments.map((c) => ({
+          ...comments.map((c, i) => ({
             recipientId: demo.id,
             issueId: c.issueId,
             commentId: c.id,
+            ...(i === 0 && { reason: "MENTION" as const }),
             createdAt: now,
           })),
           {
@@ -233,6 +266,46 @@ export async function seedDemo(
           },
         ],
       });
+
+      const sampleReactions: {
+        commentId: number;
+        userId: string;
+        emoji: string;
+        createdAt: Date;
+      }[] = [];
+      if (comments[0]) {
+        sampleReactions.push(
+          {
+            commentId: comments[0].id,
+            userId: demo.id,
+            emoji: "👍",
+            createdAt: now,
+          },
+          {
+            commentId: comments[0].id,
+            userId: mai.id,
+            emoji: "👍",
+            createdAt: new Date(now.getTime() + 1000),
+          },
+          {
+            commentId: comments[0].id,
+            userId: long.id,
+            emoji: "👀",
+            createdAt: new Date(now.getTime() + 2000),
+          }
+        );
+      }
+      if (comments[1]) {
+        sampleReactions.push({
+          commentId: comments[1].id,
+          userId: demo.id,
+          emoji: "🎉",
+          createdAt: now,
+        });
+      }
+      if (sampleReactions.length > 0) {
+        await tx.commentReaction.createMany({ data: sampleReactions });
+      }
 
       return { groupId: group.id, issueCount: issues.length };
     },

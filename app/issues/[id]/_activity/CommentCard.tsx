@@ -4,29 +4,48 @@ import axios from "axios";
 import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import { ConfirmDialog, Markdown, TimeAgo, UserAvatar } from "@/app/_components";
-import type { ActivityItem } from "@/lib/activity";
+import type { ReplyItem } from "@/lib/activity";
 import CommentForm from "./CommentForm";
+import ReactionBar from "./ReactionBar";
 
 type Props = {
-  comment: Extract<ActivityItem, { type: "comment" }>;
+  comment: ReplyItem;
+  groupId: number;
+  isReply?: boolean;
+  /** Live reply count for a root comment, shown in the delete warning. */
+  replyCount?: number;
+  /** Shows only author and body (e.g. a deleted parent kept for a reply edit). */
+  hideActions?: boolean;
   isEditing: boolean;
   /** Only the open edit box keeps this card on the page. */
   isOutsideList: boolean;
   onEdit: () => void;
   onStopEditing: () => void;
+  onReply?: () => void;
+  /** Called right after this comment is deleted. */
+  onDeleted?: () => void;
   /** Reads the timeline again. */
   onChanged: () => Promise<void>;
+  /** Toggles a reaction emoji on this comment. */
+  onReact: (emoji: string) => Promise<void>;
   /** The card is leaving the page, and had the focus. */
   onRemoved: (neighbour: HTMLElement | null) => void;
 };
 
 const CommentCard = ({
   comment,
+  groupId,
+  isReply = false,
+  replyCount = 0,
+  hideActions = false,
   isEditing,
   isOutsideList,
   onEdit,
   onStopEditing,
+  onReply,
+  onDeleted,
   onChanged,
+  onReact,
   onRemoved,
 }: Props) => {
   const cardRef = useRef<HTMLDivElement>(null);
@@ -35,6 +54,10 @@ const CommentCard = ({
   const focusAfterDelete = useRef<() => void>(null);
   const url = `/api/comments/${comment.id}`;
   const { name, image } = comment.author;
+  const deleteDescription =
+    !isReply && replyCount > 0
+      ? `This will also delete ${replyCount} ${replyCount === 1 ? "reply" : "replies"}. This can't be undone.`
+      : "This can't be undone.";
 
   // A save calls `closeEditor` from an older render, so it reads a ref.
   const isOutsideListRef = useRef(isOutsideList);
@@ -60,7 +83,12 @@ const CommentCard = ({
   };
 
   return (
-    <Card ref={cardRef}>
+    <Card
+      ref={cardRef}
+      className={
+        isEditing ? "z-10 isolate overflow-visible [contain:none]" : undefined
+      }
+    >
       <Flex align="center" gap="2" wrap="wrap" mb="2">
         <UserAvatar name={name} image={image} />
         <Text size="2" color="gray" className="min-w-0 flex-1">
@@ -70,7 +98,18 @@ const CommentCard = ({
           · <TimeAgo date={comment.createdAt} />
           {comment.edited && " · edited"}
         </Text>
-        {comment.canEdit && (
+        {!hideActions && !isReply && !isOutsideList && onReply && (
+          <Button
+            size="1"
+            variant="soft"
+            color="gray"
+            aria-label={`Reply to comment by ${name}`}
+            onClick={onReply}
+          >
+            Reply
+          </Button>
+        )}
+        {!hideActions && comment.canEdit && (
           <Button
             ref={editButtonRef}
             size="1"
@@ -82,7 +121,7 @@ const CommentCard = ({
             Edit
           </Button>
         )}
-        {comment.canDelete && (
+        {!hideActions && comment.canDelete && (
           <ConfirmDialog
             trigger={
               <Button
@@ -95,7 +134,7 @@ const CommentCard = ({
               </Button>
             }
             title="Delete this comment?"
-            description="This can't be undone."
+            description={deleteDescription}
             confirmLabel="Delete"
             onConfirm={async () => {
               const neighbour = findNeighbour();
@@ -103,6 +142,7 @@ const CommentCard = ({
               focusAfterDelete.current = () => onRemoved(neighbour);
               toast.success("Comment deleted");
               onStopEditing();
+              onDeleted?.();
               await onChanged();
             }}
             onCloseAutoFocus={(event) => {
@@ -116,7 +156,9 @@ const CommentCard = ({
 
       {isEditing ? (
         <CommentForm
+          groupId={groupId}
           initialBody={comment.body}
+          mentionNames={comment.mentionNames}
           submitLabel="Save"
           autoFocus
           onCancel={closeEditor}
@@ -128,9 +170,20 @@ const CommentCard = ({
           }}
         />
       ) : (
-        <div className="prose prose-sm max-w-none dark:prose-invert">
-          <Markdown>{comment.body}</Markdown>
-        </div>
+        <>
+          <div className="prose prose-sm max-w-none dark:prose-invert">
+            <Markdown mentionNames={comment.mentionNames}>
+              {comment.body}
+            </Markdown>
+          </div>
+          {!hideActions && (
+            <ReactionBar
+              commentId={comment.id}
+              reactions={comment.reactions}
+              onToggle={onReact}
+            />
+          )}
+        </>
       )}
     </Card>
   );

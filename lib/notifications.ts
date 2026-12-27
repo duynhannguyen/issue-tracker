@@ -1,4 +1,9 @@
-import type { Issue, Prisma, Status } from "@prisma/client";
+import type {
+  Issue,
+  NotificationReason,
+  Prisma,
+  Status,
+} from "@prisma/client";
 import prisma from "@/prisma/client";
 import { nameOf } from "./activity";
 import type { Tx } from "./issues";
@@ -13,7 +18,7 @@ export type NotificationDto = {
   read: boolean;
   createdAt: string;
 } & (
-  | { kind: "COMMENT" }
+  | { kind: "COMMENT"; reason: NotificationReason }
   | { kind: "STATUS"; status: Status }
   | { kind: "ASSIGNEE"; assigneeName: string | null; assignedToYou: boolean }
 );
@@ -21,6 +26,12 @@ export type NotificationDto = {
 export type NotificationList = {
   notifications: NotificationDto[];
   unreadCount: number;
+};
+
+const REASON_PRIORITY: Record<NotificationReason, number> = {
+  ACTIVITY: 0,
+  REPLY: 1,
+  MENTION: 2,
 };
 
 /**
@@ -34,35 +45,60 @@ export async function notifyInvolved(
     actorId,
     event,
     previousAssigneeId,
+    mentionedIds = [],
+    threadParticipantIds = [],
   }: {
     issue: Issue;
     actorId: string;
     event: { commentId: number } | { changeId: number };
     previousAssigneeId?: string | null;
+    mentionedIds?: string[];
+    threadParticipantIds?: string[];
   }
 ): Promise<string[]> {
   const comments = await tx.comment.findMany({
     where: { issueId: issue.id },
     select: { authorId: true },
   });
-  const involved = [
-    issue.authorId,
-    issue.assignedToUserId,
-    previousAssigneeId,
-    ...comments.map((comment) => comment.authorId),
-  ].filter((id): id is string => !!id && id !== actorId);
+  const reasons = new Map<string, NotificationReason>();
+  const addReason = (
+    ids: (string | null | undefined)[],
+    reason: NotificationReason
+  ) => {
+    for (const id of ids) {
+      if (!id || id === actorId) continue;
+      const current = reasons.get(id);
+      if (!current || REASON_PRIORITY[reason] > REASON_PRIORITY[current]) {
+        reasons.set(id, reason);
+      }
+    }
+  };
+  addReason(
+    [
+      issue.authorId,
+      issue.assignedToUserId,
+      previousAssigneeId,
+      ...comments.map((comment) => comment.authorId),
+    ],
+    "ACTIVITY"
+  );
+  addReason(threadParticipantIds, "REPLY");
+  addReason(mentionedIds, "MENTION");
+  if (reasons.size === 0) return [];
 
   // Only people who are still in the group, each of them once. The rows are not
   // locked: the issue already is, and memberships are locked before issues.
   const members = await tx.groupMember.findMany({
-    where: { groupId: issue.groupId, userId: { in: involved } },
+    where: { groupId: issue.groupId, userId: { in: Array.from(reasons.keys()) } },
     select: { userId: true },
   });
   const recipients = members.map((member) => member.userId);
+  if (recipients.length === 0) return [];
   await tx.notification.createMany({
     data: recipients.map((recipientId) => ({
       recipientId,
       issueId: issue.id,
+      reason: reasons.get(recipientId)!,
       ...event,
     })),
   });
@@ -117,7 +153,7 @@ export async function listNotifications(
     };
     if (row.comment) {
       const actorName = nameOf(row.comment.author);
-      return { ...common, actorName, kind: "COMMENT" };
+      return { ...common, actorName, kind: "COMMENT", reason: row.reason };
     }
     // The database makes sure there is a change when there is no comment.
     const { field, newValue, actor } = row.change!;

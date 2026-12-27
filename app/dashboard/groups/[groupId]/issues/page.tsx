@@ -13,9 +13,10 @@ import {
   parseIssueQuery,
 } from "@/lib/issueQuery";
 import { countIssues, totalOf } from "@/lib/overview";
+import { canAssignIssue, canEditIssue } from "@/lib/permissions";
 import prisma from "@/prisma/client";
 import Board from "./_components/Board";
-import IssueTable from "./_components/IssueTable";
+import IssueTable, { type IssueTableRow } from "./_components/IssueTable";
 import SearchBox from "./_components/SearchBox";
 import StatusTiles from "./_components/StatusTiles";
 import ViewSwitch from "./_components/ViewSwitch";
@@ -64,7 +65,7 @@ const GroupIssuesPage = async ({ params, searchParams }: Props) => {
             href={listPath + issueQueryString(requested, { q: undefined })}
           />
         ) : (
-          <Board columns={columns} query={requested} />
+          <Board columns={columns} query={requested} groupId={group.id} />
         )}
       </Flex>
     );
@@ -85,6 +86,25 @@ const GroupIssuesPage = async ({ params, searchParams }: Props) => {
     skip: (query.page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
   });
+
+  const rows: IssueTableRow[] = issues.map((issue) => ({
+    id: issue.id,
+    title: issue.title,
+    status: issue.status,
+    priority: issue.priority,
+    authorName: issue.author.name,
+    assignedToUserId: issue.assignedToUserId,
+    assignee: issue.assignedToUser,
+    canEdit: canEditIssue(actor, {
+      authorId: issue.authorId,
+      assignedToUserId: issue.assignedToUserId,
+    }),
+    canAssign: canAssignIssue(actor, {
+      authorId: issue.authorId,
+      assignedToUserId: issue.assignedToUserId,
+    }),
+    createdAtLabel: issue.createdAt.toDateString(),
+  }));
 
   return (
     <Flex direction="column" gap="4">
@@ -107,7 +127,7 @@ const GroupIssuesPage = async ({ params, searchParams }: Props) => {
         />
       ) : (
         <>
-          <IssueTable query={query} issues={issues} />
+          <IssueTable query={query} groupId={group.id} issues={rows} />
           <Pagination query={query} itemCount={issueCount} />
         </>
       )}

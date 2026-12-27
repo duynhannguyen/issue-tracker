@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { commentSchema } from "@/app/validationSchema";
 import { AccessError, apiRoute, requireComment } from "@/lib/access";
+import { syncCommentMentionsOnEdit } from "@/lib/comments";
 import { canDeleteComment, canEditComment } from "@/lib/permissions";
+import { sendPush } from "@/lib/push";
 import { signal } from "@/lib/realtime";
 import prisma from "@/prisma/client";
 
@@ -16,15 +18,19 @@ export const PATCH = apiRoute<Context>(async (req, { params }) => {
   // Saving the same text is not an edit.
   if (body === comment.body) return NextResponse.json({ comment });
 
-  const data = { body, editedAt: new Date() };
-  // `updateMany` doesn't fail when someone else deleted it a moment ago.
-  const { count } = await prisma.comment.updateMany({
-    where: { id: comment.id },
-    data,
+  const { comment: updated, recipients } = await syncCommentMentionsOnEdit({
+    issueId: issue.id,
+    commentId: comment.id,
+    actorId: actor.userId,
+    body,
   });
-  if (count === 0) throw new AccessError(404, "Not found");
-  signal({ groupId: issue.groupId, issueId: issue.id });
-  return NextResponse.json({ comment: { ...comment, ...data } });
+  signal({ groupId: issue.groupId, issueId: issue.id, notify: recipients });
+  sendPush({
+    issueId: issue.id,
+    recipientIds: recipients,
+    events: [{ commentId: updated.id }],
+  });
+  return NextResponse.json({ comment: updated });
 });
 
 export const DELETE = apiRoute<Context>(async (_req, { params }) => {

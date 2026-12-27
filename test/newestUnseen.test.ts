@@ -10,6 +10,7 @@ const notification = (id: number, read = false): NotificationDto => ({
   read,
   createdAt: "2026-12-22T00:00:00.000Z",
   kind: "COMMENT",
+  reason: "ACTIVITY",
 });
 
 describe("newestUnseen", () => {
