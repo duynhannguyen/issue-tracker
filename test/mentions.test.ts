@@ -3,10 +3,13 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import Markdown from "@/app/_components/Markdown";
 import {
+  decodeMentionsForEditor,
+  encodeMentionsForSubmit,
   extractMentionUserIds,
   findMentionQuery,
   formatMention,
   insertMention,
+  insertPlainMention,
   MAX_MENTIONS_PER_COMMENT,
   MENTION_LINK_PREFIX,
   mentionUrlTransform,
@@ -113,6 +116,48 @@ describe("mentions", () => {
     expect(mentionUrlTransform("data:text/html,<script>")).toBe("");
     expect(mentionUrlTransform("vbscript:msgbox(1)")).toBe("");
     expect(mentionUrlTransform("  javascript:alert(1)")).toBe("");
+  });
+
+  it("insertPlainMention inserts readable @Name with trailing space", () => {
+    expect(insertPlainMention("hi @ma!", 3, 6, "Mai Tran")).toEqual({
+      value: "hi @Mai Tran !",
+      cursor: "hi @Mai Tran ".length,
+    });
+  });
+
+  it("decodeMentionsForEditor and encodeMentionsForSubmit round-trip cleanly", () => {
+    const raw = "Hi @[Mai Tran](mention:u1), check `@[Keep](mention:u9)`";
+    const decoded = decodeMentionsForEditor(raw, { u1: "Mai Updated" });
+    expect(decoded).toEqual({
+      text: "Hi @Mai Updated, check `@[Keep](mention:u9)`",
+      mentions: [{ name: "Mai Updated", userId: "u1" }],
+    });
+    expect(encodeMentionsForSubmit(decoded.text, decoded.mentions)).toBe(
+      "Hi @[Mai Updated](mention:u1), check `@[Keep](mention:u9)`"
+    );
+  });
+
+  it("encodeMentionsForSubmit handles longest-first, duplicates, repeat uses, and boundaries", () => {
+    const mentions = [
+      { name: "Alex", userId: "u1" },
+      { name: "Alex Nguyen", userId: "u2" },
+      { name: "Alex", userId: "u3" },
+      { name: "Mai", userId: "u4" },
+    ];
+    const encoded = encodeMentionsForSubmit(
+      "@Alex Nguyen ping @Alex and @Alex; @Mai again @Mai! a@Mai `@Mai` @Al",
+      mentions
+    );
+    expect(encoded).toBe(
+      "@[Alex Nguyen](mention:u2) ping @[Alex](mention:u1) and @[Alex](mention:u3); @[Mai](mention:u4) again @[Mai](mention:u4)! a@Mai `@Mai` @Al"
+    );
+  });
+
+  it("encodeMentionsForSubmit leaves fenced code blocks untouched", () => {
+    const text = "```\n@Mai\n```\nHi @Mai";
+    expect(
+      encodeMentionsForSubmit(text, [{ name: "Mai", userId: "u1" }])
+    ).toBe("```\n@Mai\n```\nHi @[Mai](mention:u1)");
   });
 });
 

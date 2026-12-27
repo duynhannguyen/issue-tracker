@@ -12,11 +12,19 @@ import {
 import { ErrorMessage, Spinner } from "@/app/_components";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import type { MemberDto } from "@/lib/groups";
-import { findMentionQuery, insertMention } from "@/lib/mentions";
+import {
+  decodeMentionsForEditor,
+  encodeMentionsForSubmit,
+  findMentionQuery,
+  insertPlainMention,
+  type MentionEntry,
+} from "@/lib/mentions";
 import MentionPopover from "./MentionPopover";
 
 type Props = {
   initialBody?: string;
+  /** Resolved names for existing mentions when editing a comment. */
+  mentionNames?: Record<string, string>;
   submitLabel: string;
   /** Reject to keep the text and show the reason. */
   onSubmit: (body: string) => Promise<void>;
@@ -30,6 +38,7 @@ type Props = {
 
 const CommentForm = ({
   initialBody = "",
+  mentionNames,
   submitLabel,
   onSubmit,
   onCancel,
@@ -38,7 +47,11 @@ const CommentForm = ({
   placeholder,
   ariaLabel,
 }: Props) => {
-  const [body, setBody] = useState(initialBody);
+  const [initial] = useState(() =>
+    decodeMentionsForEditor(initialBody, mentionNames)
+  );
+  const [body, setBody] = useState(initial.text);
+  const mentionsRef = useRef<MentionEntry[]>(initial.mentions);
   const [error, setError] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [mention, setMention] = useState<{ start: number; query: string } | null>(
@@ -86,7 +99,11 @@ const CommentForm = ({
       textAreaRef.current?.selectionStart ??
       mention.start + 1 + mention.query.length;
     const label = member.name || member.email || "Someone";
-    const next = insertMention(body, mention.start, cursor, label, member.id);
+    const next = insertPlainMention(body, mention.start, cursor, label);
+    mentionsRef.current = [
+      ...mentionsRef.current,
+      { name: label, userId: member.id },
+    ];
     pendingCursor.current = next.cursor;
     setBody(next.value);
     setMention(null);
@@ -121,8 +138,9 @@ const CommentForm = ({
     // The button is about to be disabled, which would lose the focus.
     textAreaRef.current?.focus();
     try {
-      await onSubmit(body);
+      await onSubmit(encodeMentionsForSubmit(body, mentionsRef.current));
       setBody("");
+      mentionsRef.current = [];
       setMention(null);
       setActiveIndex(0);
     } catch (error) {

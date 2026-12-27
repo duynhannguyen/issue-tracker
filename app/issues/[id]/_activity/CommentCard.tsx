@@ -158,6 +158,7 @@ const CommentCard = ({
         <CommentForm
           groupId={groupId}
           initialBody={comment.body}
+          mentionNames={comment.mentionNames}
           submitLabel="Save"
           autoFocus
           onCancel={closeEditor}

@@ -88,6 +88,7 @@ test("mentioning a teammate renders a styled mention pill and survives reload", 
   await expect(listbox.getByRole("option", { name: /Mai Tran/ })).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(listbox).toBeHidden();
+  await expect(box).toHaveValue("Hello @Mai Tran ");
 
   await box.pressSequentially(suffix);
   const commentResponse = page.waitForResponse(
