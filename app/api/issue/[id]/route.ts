@@ -3,6 +3,7 @@ import { patchIssueSchema } from "@/app/validationSchema";
 import { AccessError, apiRoute, requireIssue } from "@/lib/access";
 import { updateIssue } from "@/lib/issues";
 import { canDeleteIssue } from "@/lib/permissions";
+import { sendPush } from "@/lib/push";
 import { signal } from "@/lib/realtime";
 import prisma from "@/prisma/client";
 
@@ -17,6 +18,14 @@ export const PATCH = apiRoute<Context>(async (req, { params }) => {
       groupId: issue.groupId,
       issueId: issue.id,
       notify: updated.recipients,
+    });
+    const pushEvents = updated.changes
+      .filter((change) => change.field === "STATUS" || change.field === "ASSIGNEE")
+      .map((change) => ({ changeId: change.id }));
+    sendPush({
+      issueId: issue.id,
+      recipientIds: updated.recipients,
+      events: pushEvents,
     });
   }
   return NextResponse.json({ issue: updated.issue });

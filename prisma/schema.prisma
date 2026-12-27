@@ -222,12 +222,25 @@ model User {
   sentInvitations Invitation[]
   invitationSends InvitationSend[]
   comments        Comment[]
-  reactions       CommentReaction[]
-  mentions        CommentMention[]
-  issueChanges    IssueChange[]
-  notifications   Notification[]
+  reactions         CommentReaction[]
+  mentions          CommentMention[]
+  issueChanges      IssueChange[]
+  notifications     Notification[]
+  pushSubscriptions PushSubscription[]
 
   @@map("users")
+}
+
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  createdAt DateTime @default(now())
+
+  @@index([userId])
 }
 
 model Account {

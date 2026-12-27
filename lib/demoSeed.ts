@@ -105,6 +105,7 @@ export async function seedDemo(
       // between two resets.
       await tx.account.deleteMany({ where: { userId: demo.id } });
       await tx.session.deleteMany({ where: { userId: demo.id } });
+      await tx.pushSubscription.deleteMany({ where: { userId: demo.id } });
       await tx.invitation.deleteMany({ where: { email: DEMO_EMAIL } });
       await tx.groupMember.deleteMany({ where: { userId: demo.id } });
       await tx.notification.deleteMany({ where: { recipientId: demo.id } });

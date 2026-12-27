@@ -3,6 +3,7 @@ import { commentSchema } from "@/app/validationSchema";
 import { AccessError, apiRoute, requireComment } from "@/lib/access";
 import { syncCommentMentionsOnEdit } from "@/lib/comments";
 import { canDeleteComment, canEditComment } from "@/lib/permissions";
+import { sendPush } from "@/lib/push";
 import { signal } from "@/lib/realtime";
 import prisma from "@/prisma/client";
 
@@ -24,6 +25,11 @@ export const PATCH = apiRoute<Context>(async (req, { params }) => {
     body,
   });
   signal({ groupId: issue.groupId, issueId: issue.id, notify: recipients });
+  sendPush({
+    issueId: issue.id,
+    recipientIds: recipients,
+    events: [{ commentId: updated.id }],
+  });
   return NextResponse.json({ comment: updated });
 });
 
