@@ -46,6 +46,15 @@ export function canReactToComment(_actor: Actor): boolean {
   return true;
 }
 
+export function canDeleteAttachment(
+  actor: Actor,
+  attachment: { uploaderId: string; scope: "ISSUE" | "COMMENT" },
+  issue: IssueOwnership
+): boolean {
+  if (isOwner(actor) || attachment.uploaderId === actor.userId) return true;
+  return attachment.scope === "ISSUE" && canEditIssue(actor, issue);
+}
+
 /** Invite people, cancel invites and remove members. */
 export function canManageMembers(actor: Actor): boolean {
   return isOwner(actor);

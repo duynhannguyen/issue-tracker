@@ -2,6 +2,7 @@
 // (`npm run db:seed`), the E2E tests and the daily reset on production.
 // It imports no `@/` alias, so `tsx` can run it from a script.
 import type { PrismaClient } from "@prisma/client";
+import { ATTACHMENT_PENDING_DELETE_GRACE_MS } from "./attachmentsConstants";
 import {
   DEMO_EMAIL,
   DEMO_GROUP_NAME,
@@ -96,9 +97,42 @@ export async function seedDemo(
         update: { name: "Demo" },
       });
 
-      // Lock the demo groups first. A visitor who adds an issue at this moment
-      // then waits, and cannot break the foreign key while we delete.
+      // Lock the demo groups and their issues first so concurrent uploads or
+      // edits wait and cannot slip past attachment cleanup or break FKs.
       await tx.$queryRaw`SELECT "id" FROM "Group" WHERE "creatorId" = ${demo.id} FOR UPDATE`;
+      await tx.$queryRaw`
+        SELECT "id" FROM "Issue"
+        WHERE "groupId" IN (SELECT "id" FROM "Group" WHERE "creatorId" = ${demo.id})
+        FOR UPDATE
+      `;
+
+      // Queue any R2 objects attached to demo issues/comments (including files
+      // uploaded by real members of the demo group) before cascading deletes.
+      const attachmentsToClean = await tx.attachment.findMany({
+        where: {
+          OR: [
+            { issue: { belongToGroup: { creatorId: demo.id } } },
+            { uploaderId: demo.id },
+            { uploader: { email: { endsWith: FAKE_EMAIL_DOMAIN } } },
+            { comment: { authorId: demo.id } },
+            { comment: { parent: { authorId: demo.id } } },
+          ],
+        },
+        select: { storageKey: true, status: true },
+      });
+      if (attachmentsToClean.length > 0) {
+        const pendingDeleteAfter = new Date(
+          now.getTime() + ATTACHMENT_PENDING_DELETE_GRACE_MS
+        );
+        await tx.pendingStorageDelete.createMany({
+          data: attachmentsToClean.map((row) => ({
+            storageKey: row.storageKey,
+            deleteAfter:
+              row.status === "PENDING" ? pendingDeleteAfter : now,
+          })),
+          skipDuplicates: true,
+        });
+      }
 
       // The demo user row stays, so open sessions stay valid. Everything that
       // ties it to a login or to a real group goes, so no one keeps access

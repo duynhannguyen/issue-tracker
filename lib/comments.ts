@@ -2,9 +2,17 @@ import type { Comment } from "@prisma/client";
 import prisma from "@/prisma/client";
 import { AccessError } from "./access";
 import { MAX_REPLIES_PER_THREAD } from "./activityConstants";
+import {
+  claimVerifiedUpload,
+  type QueuedStorageDelete,
+  scheduleStorageDelete,
+  type VerifiedUpload,
+  verifyUploadedObject,
+} from "./attachments";
 import { lockIssue, type Tx } from "./issues";
 import { extractMentionUserIds } from "./mentions";
 import { notifyInvolved } from "./notifications";
+import { isStorageEnabled } from "./storage";
 
 async function findMentionedMembers(
   tx: Tx,
@@ -20,18 +28,47 @@ async function findMentionedMembers(
   return members.map((member) => member.userId);
 }
 
-export function createComment({
+export async function createComment({
   issueId,
   authorId,
   body,
   parentId,
+  attachmentIds = [],
 }: {
   issueId: number;
   authorId: string;
   body: string;
   parentId?: number;
+  attachmentIds?: string[];
 }): Promise<{ comment: Comment; recipients: string[] }> {
-  return prisma.$transaction(async (tx) => {
+  const uniqueAttachmentIds = Array.from(new Set(attachmentIds));
+  const uploads = new Map<string, VerifiedUpload>();
+
+  // Verify uploaded objects in R2 before acquiring DB row locks.
+  if (uniqueAttachmentIds.length > 0) {
+    if (!isStorageEnabled()) {
+      throw new AccessError(404, "File storage is not configured.");
+    }
+    const pending = await prisma.attachment.findMany({
+      where: {
+        id: { in: uniqueAttachmentIds },
+        issueId,
+        uploaderId: authorId,
+        scope: "COMMENT",
+        commentId: null,
+        status: "PENDING",
+      },
+      select: { id: true, storageKey: true },
+    });
+    if (pending.length !== uniqueAttachmentIds.length) {
+      throw new AccessError(400, "Invalid or already used attachment");
+    }
+    for (const row of pending) {
+      uploads.set(row.id, await verifyUploadedObject(row));
+    }
+  }
+
+  const { queued, ...result } = await prisma.$transaction(async (tx) => {
     // Answers 404 when the issue was deleted a moment ago.
     const issue = await lockIssue(tx, issueId);
     let threadParticipantIds: string[] = [];
@@ -61,6 +98,31 @@ export function createComment({
     const comment = await tx.comment.create({
       data: { issueId, authorId, body, parentId: parentId ?? null },
     });
+    let queued: QueuedStorageDelete = { readyKeys: [], pendingKeys: [] };
+    if (uploads.size > 0) {
+      for (const [id, upload] of Array.from(uploads)) {
+        const { count } = await tx.attachment.updateMany({
+          where: {
+            id,
+            issueId,
+            uploaderId: authorId,
+            scope: "COMMENT",
+            commentId: null,
+            status: "PENDING",
+          },
+          data: {
+            commentId: comment.id,
+            status: "READY",
+            size: upload.size,
+            storageKey: upload.finalKey,
+          },
+        });
+        if (count !== 1) {
+          throw new AccessError(400, "Invalid or already used attachment");
+        }
+      }
+      queued = await claimVerifiedUpload(tx, Array.from(uploads.values()));
+    }
     const mentionedIds = await findMentionedMembers(tx, issue.groupId, body);
     if (mentionedIds.length > 0) {
       await tx.commentMention.createMany({
@@ -77,8 +139,10 @@ export function createComment({
       mentionedIds,
       threadParticipantIds,
     });
-    return { comment, recipients };
+    return { comment, recipients, queued };
   });
+  scheduleStorageDelete(queued);
+  return result;
 }
 
 /**

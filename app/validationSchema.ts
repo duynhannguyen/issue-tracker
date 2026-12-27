@@ -1,4 +1,12 @@
 import z from "zod";
+import {
+  ALLOWED_MIME_TYPES,
+  MAX_ATTACHMENT_FILENAME_LENGTH,
+  MAX_ATTACHMENT_ID_LENGTH,
+  MAX_ATTACHMENTS_PER_COMMENT,
+  MAX_FILE_SIZE_BYTES,
+  MAX_FILE_SIZE_LABEL,
+} from "@/lib/attachmentsConstants";
 import { MAX_ID } from "@/lib/id";
 import { PRIORITIES, STATUSES } from "@/lib/labels";
 import {
@@ -67,6 +75,32 @@ export const inviteMemberSchema = z.object({
 export const commentSchema = z.object({
   body: text("Comment", 10000),
   parentId: z.number().int().positive().max(MAX_ID).optional(),
+  attachmentIds: z
+    .array(
+      z
+        .string()
+        .min(1)
+        .max(MAX_ATTACHMENT_ID_LENGTH)
+        .refine(hasNoNul, "Invalid attachment")
+    )
+    .max(MAX_ATTACHMENTS_PER_COMMENT)
+    .optional(),
+});
+
+export const presignAttachmentSchema = z.object({
+  filename: text("Filename", MAX_ATTACHMENT_FILENAME_LENGTH),
+  mimeType: z.enum(ALLOWED_MIME_TYPES, {
+    errorMap: () => ({ message: "Unsupported file type" }),
+  }),
+  size: z
+    .number()
+    .int()
+    .positive("File must not be empty")
+    .max(
+      MAX_FILE_SIZE_BYTES,
+      `File must be ${MAX_FILE_SIZE_LABEL} or smaller`
+    ),
+  scope: z.enum(["issue", "comment"]).default("comment"),
 });
 
 export const reactionSchema = z.object({

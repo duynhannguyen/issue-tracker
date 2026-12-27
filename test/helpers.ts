@@ -8,6 +8,7 @@ export async function resetDb(): Promise<void> {
   // Groups take their members and invitations with them. One transaction is
   // much faster here than TRUNCATE.
   await prisma.$transaction([
+    prisma.pendingStorageDelete.deleteMany(),
     prisma.issue.deleteMany(),
     prisma.group.deleteMany(),
     prisma.user.deleteMany(),

@@ -7,7 +7,14 @@ import LiveRefresh from "@/app/_realtime/LiveRefresh";
 import LiveStatus from "@/app/_realtime/LiveStatus";
 import { AccessError, guardPage, requireIssue } from "@/lib/access";
 import { nameOf } from "@/lib/activity";
-import { canAssignIssue, canDeleteIssue, canEditIssue } from "@/lib/permissions";
+import { isDemoUser } from "@/lib/demo";
+import {
+  canAssignIssue,
+  canDeleteAttachment,
+  canDeleteIssue,
+  canEditIssue,
+} from "@/lib/permissions";
+import { isStorageEnabled } from "@/lib/storage";
 import prisma from "@/prisma/client";
 import ActivitySection from "./_activity/ActivitySection";
 import AssignSelect from "./AssignSelect";
@@ -23,16 +30,47 @@ type Props = { params: Promise<{ id: string }> };
 const getIssue = cache(requireIssue);
 
 const IssueDetailPage = async ({ params }: Props) => {
-  const { issue, group, actor } = await guardPage(getIssue((await params).id));
-  const author = await prisma.user.findUnique({
-    where: { id: issue.authorId },
-    select: { name: true, image: true },
-  });
+  const { issue, group, user, actor } = await guardPage(
+    getIssue((await params).id)
+  );
+  const [author, rawAttachments] = await Promise.all([
+    prisma.user.findUnique({
+      where: { id: issue.authorId },
+      select: { name: true, image: true },
+    }),
+    prisma.attachment.findMany({
+      where: {
+        issueId: issue.id,
+        scope: "ISSUE",
+        commentId: null,
+        status: "READY",
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: {
+        id: true,
+        filename: true,
+        mimeType: true,
+        size: true,
+        uploaderId: true,
+        scope: true,
+      },
+    }),
+  ]);
   const createdBy = {
     id: issue.authorId,
     name: nameOf(author ?? undefined),
     image: author?.image ?? null,
   };
+  const canAttach = isStorageEnabled() && !isDemoUser(user);
+  const issueAttachments = rawAttachments.map(
+    ({ id, filename, mimeType, size, uploaderId, scope }) => ({
+      id,
+      filename,
+      mimeType,
+      size,
+      canDelete: canDeleteAttachment(actor, { uploaderId, scope }, issue),
+    })
+  );
 
   return (
     <Flex direction="column" gap="4">
@@ -46,7 +84,12 @@ const IssueDetailPage = async ({ params }: Props) => {
       {/* In page order the timeline comes last, so phones show the buttons
           first. */}
       <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_13rem]">
-        <IssueDetails issue={issue} authorName={author?.name ?? "Unknown"} />
+        <IssueDetails
+          issue={issue}
+          authorName={author?.name ?? "Unknown"}
+          attachments={issueAttachments}
+          canUpload={canAttach && canEditIssue(actor, issue)}
+        />
         <section
           aria-label="Details"
           className="panel flex flex-col gap-4 self-start p-4 md:row-span-2"
@@ -75,6 +118,7 @@ const IssueDetailPage = async ({ params }: Props) => {
         <ActivitySection
           issueId={issue.id}
           groupId={group.id}
+          canAttach={canAttach}
           createdBy={createdBy}
           createdAt={issue.createdAt.toISOString()}
           status={<LiveStatus />}

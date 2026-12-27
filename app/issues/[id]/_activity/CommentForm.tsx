@@ -19,6 +19,11 @@ import {
   insertPlainMention,
   type MentionEntry,
 } from "@/lib/mentions";
+import {
+  CommentAttachmentButton,
+  CommentAttachmentChips,
+} from "../_attachments/CommentAttachmentPicker";
+import { useCommentAttachments } from "../_attachments/useCommentAttachments";
 import MentionPopover from "./MentionPopover";
 
 type Props = {
@@ -27,11 +32,13 @@ type Props = {
   mentionNames?: Record<string, string>;
   submitLabel: string;
   /** Reject to keep the text and show the reason. */
-  onSubmit: (body: string) => Promise<void>;
+  onSubmit: (body: string, attachmentIds?: string[]) => Promise<void>;
   /** Only when editing: adds a Cancel button, and Escape calls it too. */
   onCancel?: () => void;
   autoFocus?: boolean;
   groupId?: number;
+  issueId?: number;
+  canAttach?: boolean;
   placeholder?: string;
   ariaLabel?: string;
 };
@@ -44,6 +51,8 @@ const CommentForm = ({
   onCancel,
   autoFocus,
   groupId,
+  issueId,
+  canAttach = false,
   placeholder,
   ariaLabel,
 }: Props) => {
@@ -62,6 +71,26 @@ const CommentForm = ({
   const isBusy = useRef(false);
   const textAreaRef = useRef<HTMLTextAreaElement>(null);
   const pendingCursor = useRef<number | null>(null);
+  const attachmentsEnabled = canAttach && !!issueId;
+
+  const {
+    pendingAttachments,
+    isUploading,
+    isDragging,
+    addFiles,
+    removeAttachment,
+    beginSubmit,
+    commitSubmit,
+    cancelSubmit,
+    onPaste,
+    onDragOver,
+    onDragLeave,
+    onDrop,
+  } = useCommentAttachments({
+    enabled: attachmentsEnabled,
+    disabled: isSending,
+    issueId,
+  });
 
   const { data: members = [] } = useQuery<MemberDto[]>({
     queryKey: ["members", groupId],
@@ -137,13 +166,20 @@ const CommentForm = ({
     setError("");
     // The button is about to be disabled, which would lose the focus.
     textAreaRef.current?.focus();
+    const ids = pendingAttachments.map((item) => item.id);
+    beginSubmit(ids);
     try {
-      await onSubmit(encodeMentionsForSubmit(body, mentionsRef.current));
+      await onSubmit(
+        encodeMentionsForSubmit(body, mentionsRef.current),
+        ids.length > 0 ? ids : undefined
+      );
       setBody("");
       mentionsRef.current = [];
+      commitSubmit(ids);
       setMention(null);
       setActiveIndex(0);
     } catch (error) {
+      cancelSubmit(ids);
       setError(apiErrorMessage(error));
     } finally {
       isBusy.current = false;
@@ -154,6 +190,9 @@ const CommentForm = ({
   return (
     <form
       onSubmit={submit}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
       onKeyDown={(event) => {
         // While an input method is composing a letter, keys belong to it.
         if (event.nativeEvent.isComposing) return;
@@ -192,7 +231,7 @@ const CommentForm = ({
         }
         if (event.key === "Escape" && !isSending) onCancel?.();
       }}
-      className="space-y-2"
+      className={`space-y-2 rounded-md transition-colors ${isDragging ? "outline-dashed outline-2 outline-[--accent-8]" : ""}`}
     >
       <div className="relative">
         <TextArea
@@ -202,6 +241,7 @@ const CommentForm = ({
           rows={3}
           resize="vertical"
           value={body}
+          onPaste={onPaste}
           onChange={(event) => {
             const { value, selectionStart } = event.target;
             setBody(value);
@@ -242,13 +282,29 @@ const CommentForm = ({
           />
         )}
       </div>
+      <CommentAttachmentChips
+        attachments={pendingAttachments}
+        isUploading={isUploading}
+        disabled={isSending}
+        onRemove={(id) => void removeAttachment(id)}
+      />
       <div role="alert">
         <ErrorMessage>{error}</ErrorMessage>
       </div>
       <Flex justify="between" align="center" gap="3" wrap="wrap">
-        <Text size="1" color="gray">
-          Markdown is supported
-        </Text>
+        <Flex align="center" gap="3" wrap="wrap">
+          {attachmentsEnabled && (
+            <CommentAttachmentButton
+              count={pendingAttachments.length}
+              disabled={isSending || isUploading}
+              onPick={(files) => void addFiles(files)}
+            />
+          )}
+          <Text size="1" color="gray">
+            Markdown is supported
+            {attachmentsEnabled && ". Paste or drop files to attach them."}
+          </Text>
+        </Flex>
         <Flex gap="2">
           {onCancel && (
             <Button
@@ -261,7 +317,10 @@ const CommentForm = ({
               Cancel
             </Button>
           )}
-          <Button type="submit" disabled={isSending || !body.trim()}>
+          <Button
+            type="submit"
+            disabled={isSending || isUploading || !body.trim()}
+          >
             {submitLabel}
             {isSending && <Spinner />}
           </Button>

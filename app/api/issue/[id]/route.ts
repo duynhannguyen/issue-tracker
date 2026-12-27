@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import { patchIssueSchema } from "@/app/validationSchema";
 import { AccessError, apiRoute, requireIssue } from "@/lib/access";
-import { updateIssue } from "@/lib/issues";
+import {
+  enqueueStorageDeletes,
+  scheduleStorageDelete,
+} from "@/lib/attachments";
+import { lockIssue, updateIssue } from "@/lib/issues";
 import { canDeleteIssue } from "@/lib/permissions";
 import { sendPush } from "@/lib/push";
 import { signal } from "@/lib/realtime";
@@ -36,9 +40,21 @@ export const DELETE = apiRoute<Context>(async (_req, { params }) => {
   if (!canDeleteIssue(actor, issue)) {
     throw new AccessError(403, "You can't delete this issue");
   }
-  // `deleteMany` doesn't fail when someone else deleted it a moment ago.
-  const { count } = await prisma.issue.deleteMany({ where: { id: issue.id } });
-  if (count === 0) throw new AccessError(404, "Not found");
+  const queued = await prisma.$transaction(async (tx) => {
+    const locked = await lockIssue(tx, issue.id);
+    if (!canDeleteIssue(actor, locked)) {
+      throw new AccessError(403, "You can't delete this issue");
+    }
+    const attachments = await tx.attachment.findMany({
+      where: { issueId: locked.id },
+      select: { storageKey: true, status: true },
+    });
+    const { count } = await tx.issue.deleteMany({ where: { id: locked.id } });
+    if (count === 0) return null;
+    return enqueueStorageDeletes(tx, attachments);
+  });
+  if (!queued) throw new AccessError(404, "Not found");
+  scheduleStorageDelete(queued);
   signal({ groupId: issue.groupId, issueId: issue.id });
   return NextResponse.json({});
 });
