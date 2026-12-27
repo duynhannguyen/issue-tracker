@@ -4,7 +4,6 @@ import type { Group, Issue, User } from "@prisma/client";
 import axios from "axios";
 import { after, NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sendNotification } from "web-push";
 import {
   syncPushSubscriptionWithSession,
   unsubscribeBrowserPush,
@@ -14,6 +13,7 @@ import { PATCH as patchIssue } from "@/app/api/issue/[id]/route";
 import { POST as postComment } from "@/app/api/issue/[id]/comments/route";
 import { DEMO_EMAIL, FAKE_EMAIL_DOMAIN } from "@/lib/demo";
 import { deliverPush, isPrivateOrReservedIp, isPushEnabled } from "@/lib/push";
+import { sendPushRequest } from "@/lib/pushRequest";
 import {
   isSafePushEndpoint,
   PUSH_MAX_SUBSCRIPTIONS_PER_USER,
@@ -32,11 +32,9 @@ import {
   signInAs,
 } from "./helpers";
 
-vi.mock("web-push", () => ({
-  sendNotification: vi.fn(),
-}));
+vi.mock("@/lib/pushRequest", () => ({ sendPushRequest: vi.fn() }));
 
-const sendNotificationMock = vi.mocked(sendNotification);
+const sendPushMock = vi.mocked(sendPushRequest);
 
 const validSub = (n = 1) => ({
   endpoint: `https://push.example.test/sub/${n}`,
@@ -88,8 +86,8 @@ describe("push notifications", () => {
     );
     vi.stubEnv("VAPID_PRIVATE_KEY", "test-private-key");
     vi.stubEnv("VAPID_SUBJECT", "mailto:test@example.com");
-    sendNotificationMock.mockReset();
-    sendNotificationMock.mockResolvedValue({} as never);
+    sendPushMock.mockReset();
+    sendPushMock.mockResolvedValue();
 
     owner = await createUser("ana");
     member = await createUser("ben");
@@ -382,7 +380,7 @@ describe("push notifications", () => {
       { id: String(issue.id) }
     );
     await runQueuedPush();
-    expect(sendNotificationMock).not.toHaveBeenCalled();
+    expect(sendPushMock).not.toHaveBeenCalled();
 
     // 2. Assign task
     await callWithMethod(
@@ -392,21 +390,21 @@ describe("push notifications", () => {
       { id: String(issue.id) }
     );
     await runQueuedPush();
-    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(sendNotificationMock.mock.calls[0][1] as string)).toEqual(
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(sendPushMock.mock.calls[0][1] as string)).toEqual(
       {
         title: PUSH_TITLE,
         body: 'ana assigned you to "Fix login bug"',
         url: `/issues/${issue.id}`,
       }
     );
-    expect(sendNotificationMock.mock.calls[0][2]).toMatchObject({
+    expect(sendPushMock.mock.calls[0][2]).toMatchObject({
       TTL: PUSH_TTL_SECONDS,
-      timeout: PUSH_REQUEST_TIMEOUT_MS,
+      timeoutMs: PUSH_REQUEST_TIMEOUT_MS,
     });
 
     // 3. Status change
-    sendNotificationMock.mockClear();
+    sendPushMock.mockClear();
     await callWithMethod(
       patchIssue,
       "PATCH",
@@ -414,8 +412,8 @@ describe("push notifications", () => {
       { id: String(issue.id) }
     );
     await runQueuedPush();
-    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(sendNotificationMock.mock.calls[0][1] as string)).toEqual(
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(sendPushMock.mock.calls[0][1] as string)).toEqual(
       {
         title: PUSH_TITLE,
         body: 'ana changed "Fix login bug" to In progress',
@@ -424,14 +422,14 @@ describe("push notifications", () => {
     );
 
     // 4. Comment
-    sendNotificationMock.mockClear();
+    sendPushMock.mockClear();
     await call(postComment, {
       params: { id: String(issue.id) },
       body: { body: "Please check this" },
     });
     await runQueuedPush();
-    expect(sendNotificationMock).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(sendNotificationMock.mock.calls[0][1] as string)).toEqual(
+    expect(sendPushMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(sendPushMock.mock.calls[0][1] as string)).toEqual(
       {
         title: PUSH_TITLE,
         body: 'ana commented on "Fix login bug"',
@@ -498,7 +496,7 @@ describe("push notifications", () => {
       ],
     });
 
-    sendNotificationMock
+    sendPushMock
       .mockRejectedValueOnce({ statusCode: 410 })
       .mockRejectedValueOnce({ statusCode: 500 });
 
@@ -511,7 +509,7 @@ describe("push notifications", () => {
     errorSpy.mockRestore();
 
     // Only the 2 safe member endpoints were called; unsafe 127.0.0.1 & 410 were deleted.
-    expect(sendNotificationMock).toHaveBeenCalledTimes(2);
+    expect(sendPushMock).toHaveBeenCalledTimes(2);
     expect(
       await prisma.pushSubscription.findUnique({
         where: { endpoint: "https://127.0.0.1/legacy-ssrf" },
@@ -529,7 +527,7 @@ describe("push notifications", () => {
     ).not.toBeNull();
 
     // Already-read notifications are skipped.
-    sendNotificationMock.mockClear();
+    sendPushMock.mockClear();
     await prisma.notification.updateMany({
       where: { recipientId: member.id },
       data: { readAt: new Date() },
@@ -539,7 +537,7 @@ describe("push notifications", () => {
       recipientIds: [member.id],
       events: [{ commentId: comment.id }],
     });
-    expect(sendNotificationMock).not.toHaveBeenCalled();
+    expect(sendPushMock).not.toHaveBeenCalled();
   });
 
   it("cleans up browser push subscription on sign-out, session expiry, and account switch", async () => {

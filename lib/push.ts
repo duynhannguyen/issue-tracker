@@ -2,7 +2,6 @@ import dns from "node:dns";
 import https from "node:https";
 import net from "node:net";
 import { after } from "next/server";
-import { sendNotification } from "web-push";
 import prisma from "@/prisma/client";
 import { FAKE_EMAIL_DOMAIN, isDemoUser } from "./demo";
 import { notificationText } from "./labels";
@@ -14,6 +13,7 @@ import {
   PUSH_TITLE,
   PUSH_TTL_SECONDS,
 } from "./pushConstants";
+import { sendPushRequest } from "./pushRequest";
 
 export type PushEvent = { commentId: number } | { changeId: number };
 
@@ -87,19 +87,6 @@ const safePushAgent = new https.Agent({
     });
   },
 });
-
-function withHardTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () => reject(new Error(`Web push timed out after ${ms}ms`)),
-      ms
-    );
-  });
-  return Promise.race([promise, timeout]).finally(() => {
-    if (timer) clearTimeout(timer);
-  });
-}
 
 function getVapidDetails() {
   const publicKey = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
@@ -204,21 +191,18 @@ export async function deliverPush({
         }
         jobs.push({
           subId: sub.id,
-          task: withHardTimeout(
-            sendNotification(
-              {
-                endpoint: sub.endpoint,
-                keys: { p256dh: sub.p256dh, auth: sub.auth },
-              },
-              payload,
-              {
-                vapidDetails,
-                TTL: PUSH_TTL_SECONDS,
-                timeout: PUSH_REQUEST_TIMEOUT_MS,
-                agent: safePushAgent,
-              }
-            ),
-            PUSH_REQUEST_TIMEOUT_MS
+          task: sendPushRequest(
+            {
+              endpoint: sub.endpoint,
+              keys: { p256dh: sub.p256dh, auth: sub.auth },
+            },
+            payload,
+            {
+              vapidDetails,
+              TTL: PUSH_TTL_SECONDS,
+              agent: safePushAgent,
+              timeoutMs: PUSH_REQUEST_TIMEOUT_MS,
+            }
           ),
         });
       }
