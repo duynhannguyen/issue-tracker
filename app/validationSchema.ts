@@ -2,6 +2,7 @@ import z from "zod";
 import { MAX_ID } from "@/lib/id";
 import { PRIORITIES, STATUSES } from "@/lib/labels";
 import {
+  isSafePushEndpoint,
   PUSH_MAX_ENDPOINT_LENGTH,
   PUSH_MAX_KEY_LENGTH,
 } from "@/lib/pushConstants";
@@ -84,10 +85,7 @@ const httpsEndpoint = z
   .min(1, "Endpoint is required")
   .max(PUSH_MAX_ENDPOINT_LENGTH)
   .refine(hasNoNul, "Invalid endpoint")
-  .refine(
-    (value) => value.startsWith("https://"),
-    "Endpoint must use https"
-  );
+  .refine(isSafePushEndpoint, "Invalid push endpoint");
 
 export const pushSubscribeSchema = z.object({
   endpoint: httpsEndpoint,

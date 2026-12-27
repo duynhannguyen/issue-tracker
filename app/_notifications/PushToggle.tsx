@@ -7,22 +7,18 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { PUSH_SW_PATH, urlBase64ToUint8Array } from "@/lib/pushConstants";
+import { getBrowserPushSubscription, isPushSupported } from "./pushClient";
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 
 type State =
   | "loading"
+  | "unconfigured"
   | "unsupported"
   | "denied"
   | "demo"
   | "enabled"
   | "disabled";
-
-const canUsePush = () =>
-  typeof window !== "undefined" &&
-  "serviceWorker" in navigator &&
-  "PushManager" in window &&
-  "Notification" in window;
 
 const PushToggle = () => {
   const [state, setState] = useState<State>("loading");
@@ -33,7 +29,7 @@ const PushToggle = () => {
     let active = true;
 
     const load = async () => {
-      if (!canUsePush()) {
+      if (!isPushSupported()) {
         if (active) setState("unsupported");
         return;
       }
@@ -42,17 +38,27 @@ const PushToggle = () => {
         return;
       }
       try {
-        const [{ data }, registration] = await Promise.all([
-          axios.get<{ demoBlocked: boolean }>("/api/push/subscribe"),
-          navigator.serviceWorker.getRegistration(PUSH_SW_PATH),
-        ]);
+        const subscription = await getBrowserPushSubscription();
+        const { data } = await axios.get<{
+          enabled: boolean;
+          subscribed: boolean;
+          demoBlocked: boolean;
+        }>("/api/push/subscribe", {
+          params: subscription ? { endpoint: subscription.endpoint } : undefined,
+        });
         if (!active) return;
+        if (!data.enabled) {
+          setState("unconfigured");
+          return;
+        }
         if (data.demoBlocked) {
           setState("demo");
           return;
         }
-        const subscription = await registration?.pushManager.getSubscription();
-        if (active) setState(subscription ? "enabled" : "disabled");
+        if (subscription && !data.subscribed) {
+          void subscription.unsubscribe().catch(() => {});
+        }
+        setState(subscription && data.subscribed ? "enabled" : "disabled");
       } catch {
         if (active) setState("disabled");
       }
@@ -64,7 +70,9 @@ const PushToggle = () => {
     };
   }, []);
 
-  if (!VAPID_PUBLIC_KEY || state === "loading") return null;
+  if (!VAPID_PUBLIC_KEY || state === "loading" || state === "unconfigured") {
+    return null;
+  }
 
   const enable = async () => {
     setBusy(true);
@@ -76,7 +84,9 @@ const PushToggle = () => {
       }
       if (permission !== "granted") return;
 
-      const registration = await navigator.serviceWorker.register(PUSH_SW_PATH);
+      await navigator.serviceWorker.register(PUSH_SW_PATH);
+      // Wait for an active worker before calling `pushManager.subscribe`.
+      const registration = await navigator.serviceWorker.ready;
       const existing = await registration.pushManager.getSubscription();
       const subscription =
         existing ??
@@ -97,9 +107,7 @@ const PushToggle = () => {
   const disable = async () => {
     setBusy(true);
     try {
-      const registration =
-        await navigator.serviceWorker.getRegistration(PUSH_SW_PATH);
-      const subscription = await registration?.pushManager.getSubscription();
+      const subscription = await getBrowserPushSubscription();
       if (subscription) {
         await axios.delete("/api/push/subscribe", {
           data: { endpoint: subscription.endpoint },

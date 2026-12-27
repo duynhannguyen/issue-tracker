@@ -6,9 +6,14 @@ import classNames from "classnames";
 import { signIn, signOut, useSession } from "next-auth/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useEffect } from "react";
 import { Toaster } from "react-hot-toast";
 import { FaBug } from "react-icons/fa6";
 import NotificationMenu from "./_notifications/NotificationMenu";
+import {
+  syncPushSubscriptionWithSession,
+  unsubscribeBrowserPush,
+} from "./_notifications/pushClient";
 import ThemeToggle from "./ThemeToggle";
 
 const NavBar = () => {
@@ -78,6 +83,16 @@ const NavLinks = () => {
 
 const AuthStatus = () => {
   const { status, data: session } = useSession();
+
+  useEffect(() => {
+    void syncPushSubscriptionWithSession(status);
+  }, [status, session?.user.id]);
+
+  const handleSignOut = async () => {
+    await unsubscribeBrowserPush({ notifyServer: true });
+    await signOut({ callbackUrl: "/" });
+  };
+
   if (status === "loading")
     return <Skeleton width="2rem" height="2rem" circle />;
   if (status === "unauthenticated")
@@ -106,7 +121,7 @@ const AuthStatus = () => {
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end">
         <DropdownMenu.Label>{session?.user.email}</DropdownMenu.Label>
-        <DropdownMenu.Item onSelect={() => signOut({ callbackUrl: "/" })}>
+        <DropdownMenu.Item onSelect={() => void handleSignOut()}>
           Log out
         </DropdownMenu.Item>
       </DropdownMenu.Content>

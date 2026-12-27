@@ -28,6 +28,83 @@ export type NotificationList = {
   unreadCount: number;
 };
 
+export type NotificationRowForDto = {
+  id: number;
+  issueId: number;
+  recipientId: string;
+  reason: NotificationReason;
+  readAt: Date | null;
+  createdAt: Date;
+  issue: { title: string };
+  comment: { author: { name: string | null } } | null;
+  change: {
+    field: string;
+    newValue: string | null;
+    actor: { name: string | null };
+  } | null;
+};
+
+/** Resolves assignee names in one query and converts DB rows to DTOs. */
+export async function mapNotificationRows(
+  rows: NotificationRowForDto[]
+): Promise<NotificationDto[]> {
+  if (rows.length === 0) return [];
+  const assigneeIds = Array.from(
+    new Set(
+      rows.flatMap(({ change }) =>
+        change?.field === "ASSIGNEE" && change.newValue ? [change.newValue] : []
+      )
+    )
+  );
+  const assignees = assigneeIds.length
+    ? await prisma.user.findMany({
+        where: { id: { in: assigneeIds } },
+        select: { id: true, name: true },
+      })
+    : [];
+
+  return rows.flatMap((row): NotificationDto[] => {
+    const common = {
+      id: row.id,
+      issueId: row.issueId,
+      issueTitle: row.issue.title,
+      read: row.readAt !== null,
+      createdAt: row.createdAt.toISOString(),
+    };
+    if (row.comment) {
+      return [
+        {
+          ...common,
+          actorName: nameOf(row.comment.author),
+          kind: "COMMENT",
+          reason: row.reason,
+        },
+      ];
+    }
+    if (!row.change) return [];
+    const { field, newValue, actor } = row.change;
+    const actorName = nameOf(actor);
+    if (field === "STATUS") {
+      return [
+        { ...common, actorName, kind: "STATUS", status: newValue as Status },
+      ];
+    }
+    if (field === "ASSIGNEE") {
+      return [
+        {
+          ...common,
+          actorName,
+          kind: "ASSIGNEE",
+          assigneeName:
+            newValue && nameOf(assignees.find((user) => user.id === newValue)),
+          assignedToYou: newValue === row.recipientId,
+        },
+      ];
+    }
+    return [];
+  });
+}
+
 const REASON_PRIORITY: Record<NotificationReason, number> = {
   ACTIVITY: 0,
   REPLY: 1,
@@ -134,45 +211,10 @@ export async function listNotifications(
     }),
   ]);
 
-  // An assignee is stored by id.
-  const assigneeIds = rows.flatMap(({ change }) =>
-    change?.field === "ASSIGNEE" && change.newValue ? [change.newValue] : []
-  );
-  const assignees = await prisma.user.findMany({
-    where: { id: { in: assigneeIds } },
-    select: { id: true, name: true },
-  });
-
-  const notifications = rows.map((row): NotificationDto => {
-    const common = {
-      id: row.id,
-      issueId: row.issueId,
-      issueTitle: row.issue.title,
-      read: row.readAt !== null,
-      createdAt: row.createdAt.toISOString(),
-    };
-    if (row.comment) {
-      const actorName = nameOf(row.comment.author);
-      return { ...common, actorName, kind: "COMMENT", reason: row.reason };
-    }
-    // The database makes sure there is a change when there is no comment.
-    const { field, newValue, actor } = row.change!;
-    const actorName = nameOf(actor);
-    if (field === "STATUS") {
-      const status = newValue as Status;
-      return { ...common, actorName, kind: "STATUS", status };
-    }
-    return {
-      ...common,
-      actorName,
-      kind: "ASSIGNEE",
-      assigneeName:
-        newValue && nameOf(assignees.find((user) => user.id === newValue)),
-      assignedToYou: newValue === userId,
-    };
-  });
-
-  return { notifications, unreadCount };
+  return {
+    notifications: await mapNotificationRows(rows),
+    unreadCount,
+  };
 }
 
 /** Marks the user's notifications as read: of one issue, or all of them. */
