@@ -4,6 +4,7 @@ import { AccessError } from "./access";
 import { MAX_REPLIES_PER_THREAD } from "./activityConstants";
 import {
   claimVerifiedUpload,
+  discardVerifiedUploads,
   type QueuedStorageDelete,
   scheduleStorageDelete,
   type VerifiedUpload,
@@ -28,21 +29,56 @@ async function findMentionedMembers(
   return members.map((member) => member.userId);
 }
 
-export async function createComment({
-  issueId,
-  authorId,
-  body,
-  parentId,
-  attachmentIds = [],
-}: {
+/** Checks that a reply is allowed, and returns the people in its thread. */
+async function checkParent(
+  tx: Tx,
+  issueId: number,
+  parentId: number | undefined
+): Promise<string[]> {
+  if (parentId === undefined) return [];
+  const parent = await tx.comment.findUnique({ where: { id: parentId } });
+  if (!parent || parent.issueId !== issueId) {
+    throw new AccessError(404, "Not found");
+  }
+  if (parent.parentId !== null) {
+    throw new AccessError(400, "Replies can't be nested more than one level");
+  }
+  const existingReplies = await tx.comment.findMany({
+    where: { parentId },
+    select: { authorId: true },
+  });
+  if (existingReplies.length >= MAX_REPLIES_PER_THREAD) {
+    throw new AccessError(400, "This thread has reached the reply limit");
+  }
+  return [parent.authorId, ...existingReplies.map((reply) => reply.authorId)];
+}
+
+type NewComment = {
   issueId: number;
   authorId: string;
   body: string;
   parentId?: number;
   attachmentIds?: string[];
-}): Promise<{ comment: Comment; recipients: string[] }> {
-  const uniqueAttachmentIds = Array.from(new Set(attachmentIds));
+};
+
+export async function createComment(
+  input: NewComment
+): Promise<{ comment: Comment; recipients: string[] }> {
   const uploads = new Map<string, VerifiedUpload>();
+  try {
+    return await saveComment(input, uploads);
+  } catch (error) {
+    await discardVerifiedUploads(Array.from(uploads.values()));
+    throw error;
+  }
+}
+
+/** Fills `uploads` with the copies it makes, so that the caller can remove them. */
+async function saveComment(
+  { issueId, authorId, body, parentId, attachmentIds = [] }: NewComment,
+  uploads: Map<string, VerifiedUpload>
+): Promise<{ comment: Comment; recipients: string[] }> {
+  const uniqueAttachmentIds = Array.from(new Set(attachmentIds));
 
   // Verify uploaded objects in R2 before acquiring DB row locks.
   if (uniqueAttachmentIds.length > 0) {
@@ -63,6 +99,8 @@ export async function createComment({
     if (pending.length !== uniqueAttachmentIds.length) {
       throw new AccessError(400, "Invalid or already used attachment");
     }
+    // Checked again under the lock. Here it saves copying files for nothing.
+    await checkParent(prisma, issueId, parentId);
     for (const row of pending) {
       uploads.set(row.id, await verifyUploadedObject(row));
     }
@@ -71,30 +109,7 @@ export async function createComment({
   const { queued, ...result } = await prisma.$transaction(async (tx) => {
     // Answers 404 when the issue was deleted a moment ago.
     const issue = await lockIssue(tx, issueId);
-    let threadParticipantIds: string[] = [];
-    if (parentId !== undefined) {
-      const parent = await tx.comment.findUnique({ where: { id: parentId } });
-      if (!parent || parent.issueId !== issueId) {
-        throw new AccessError(404, "Not found");
-      }
-      if (parent.parentId !== null) {
-        throw new AccessError(
-          400,
-          "Replies can't be nested more than one level"
-        );
-      }
-      const existingReplies = await tx.comment.findMany({
-        where: { parentId },
-        select: { authorId: true },
-      });
-      if (existingReplies.length >= MAX_REPLIES_PER_THREAD) {
-        throw new AccessError(400, "This thread has reached the reply limit");
-      }
-      threadParticipantIds = [
-        parent.authorId,
-        ...existingReplies.map((reply) => reply.authorId),
-      ];
-    }
+    const threadParticipantIds = await checkParent(tx, issueId, parentId);
     const comment = await tx.comment.create({
       data: { issueId, authorId, body, parentId: parentId ?? null },
     });

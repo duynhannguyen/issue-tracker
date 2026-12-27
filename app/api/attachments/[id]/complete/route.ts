@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AccessError, apiRoute, requireAttachment } from "@/lib/access";
 import {
   claimVerifiedUpload,
+  discardVerifiedUploads,
   enqueueStorageDeletes,
   scheduleStorageDelete,
   verifyUploadedObject,
@@ -54,7 +55,7 @@ export const POST = apiRoute<Context>(async (_req, { params }) => {
     storageKey: attachment.storageKey,
   });
 
-  const result = await prisma.$transaction(async (tx) => {
+  const finish = prisma.$transaction(async (tx) => {
     const lockedIssue = await lockIssue(tx, issue.id);
     if (!canEditIssue(actor, lockedIssue)) {
       throw new AccessError(403, "You can't attach files to this issue");
@@ -79,7 +80,7 @@ export const POST = apiRoute<Context>(async (_req, { params }) => {
               { storageKey: attachment.storageKey, status: "PENDING" },
             ])
           : { readyKeys: [], pendingKeys: [] };
-      return { kind: "limit" as const, queued };
+      return { kind: "limit" as const, claimed: false, queued };
     }
 
     const { count } = await tx.attachment.updateMany({
@@ -109,6 +110,7 @@ export const POST = apiRoute<Context>(async (_req, { params }) => {
       if (!current) throw new AccessError(404, "Not found");
       return {
         kind: "ok" as const,
+        claimed: false,
         queued: { readyKeys: [], pendingKeys: [] },
         attachment: {
           id: current.id,
@@ -121,6 +123,7 @@ export const POST = apiRoute<Context>(async (_req, { params }) => {
 
     return {
       kind: "ok" as const,
+      claimed: true,
       queued: await claimVerifiedUpload(tx, [upload]),
       attachment: {
         id: attachment.id,
@@ -131,6 +134,11 @@ export const POST = apiRoute<Context>(async (_req, { params }) => {
     };
   });
 
+  const result = await finish.catch(async (error) => {
+    await discardVerifiedUploads([upload]);
+    throw error;
+  });
+  if (!result.claimed) await discardVerifiedUploads([upload]);
   scheduleStorageDelete(result.queued);
   if (result.kind === "limit") {
     throw new AccessError(

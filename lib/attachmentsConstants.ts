@@ -9,6 +9,7 @@ export const MAX_PENDING_COMMENT_ATTACHMENTS_PER_USER = 20;
 export const MAX_ATTACHMENT_ID_LENGTH = 64;
 export const MAX_ATTACHMENT_FILENAME_LENGTH = 200;
 export const ATTACHMENT_CLEANUP_BATCH_SIZE = 500;
+export const ATTACHMENT_CLEANUP_MAX_BATCHES = 20;
 export const STORAGE_DELETE_BATCH_SIZE = 1000;
 export const ATTACHMENT_PENDING_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 export const ATTACHMENT_UPLOAD_URL_TTL_SECONDS = 300; // 5 minutes
@@ -118,6 +119,28 @@ export function sanitizeFilename(name: string): string {
     .replace(/[\u0000-\u001f\u007f"<>:|?*]/g, "")
     .trim();
   return truncateFilename(cleaned) || "file";
+}
+
+/**
+ * Adds the extension of the declared type when the name has another one. A
+ * download keeps its name, so `invoice.exe` must not pass as a PDF.
+ */
+export function matchFilenameToType(
+  filename: string,
+  mimeType: (typeof ALLOWED_MIME_TYPES)[number]
+): string {
+  const dot = filename.lastIndexOf(".");
+  const extension = dot >= 0 ? filename.slice(dot).toLowerCase() : "";
+  if (
+    Object.hasOwn(EXTENSION_MIME_MAP, extension) &&
+    EXTENSION_MIME_MAP[extension] === mimeType
+  ) {
+    return filename;
+  }
+  const canonical = Object.keys(EXTENSION_MIME_MAP).find(
+    (key) => EXTENSION_MIME_MAP[key] === mimeType
+  );
+  return sanitizeFilename(`${filename}${canonical}`);
 }
 
 export function formatFileSize(bytes: number): string {

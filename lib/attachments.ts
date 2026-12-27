@@ -118,7 +118,8 @@ export type VerifiedUpload = {
  * reaches the upload key, so it can't change a file that others already see.
  * Deletes the DB row and queues the R2 key for cleanup if oversized.
  *
- * The copy is queued for deletion until `claimVerifiedUpload` commits.
+ * The copy is queued for deletion until `claimVerifiedUpload` commits. Call
+ * `discardVerifiedUploads` when that will not happen.
  */
 export async function verifyUploadedObject({
   id,
@@ -178,4 +179,25 @@ export async function claimVerifiedUpload(
       status: "PENDING",
     }))
   );
+}
+
+/**
+ * Removes copies that no row uses, so that failed requests can't fill the
+ * bucket. A copy that was claimed after all has no queue row and is kept.
+ */
+export async function discardVerifiedUploads(
+  uploads: VerifiedUpload[]
+): Promise<void> {
+  if (uploads.length === 0) return;
+  const keys = uploads.map((upload) => upload.finalKey);
+  try {
+    await prisma.pendingStorageDelete.updateMany({
+      where: { storageKey: { in: keys } },
+      data: { deleteAfter: new Date() },
+    });
+    await drainPendingStorageDeletes({ keys });
+  } catch (error) {
+    // The cron job retries. The caller's own error matters more.
+    console.error("Failed to discard uploaded copies:", error);
+  }
 }

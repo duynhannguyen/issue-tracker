@@ -4,6 +4,7 @@ import { presignAttachmentSchema } from "@/app/validationSchema";
 import { AccessError, apiRoute, requireIssue } from "@/lib/access";
 import {
   ATTACHMENT_PENDING_TTL_MS,
+  matchFilenameToType,
   MAX_ATTACHMENTS_PER_ISSUE,
   MAX_PENDING_COMMENT_ATTACHMENTS_PER_USER,
   sanitizeFilename,
@@ -32,7 +33,7 @@ export const POST = apiRoute<Context>(async (req, { params }) => {
     throw new AccessError(403, "You can't attach files to this issue");
   }
 
-  const safeName = sanitizeFilename(filename);
+  const safeName = matchFilenameToType(sanitizeFilename(filename), mimeType);
   const storageKey = `groups/${group.id}/issues/${issue.id}/${randomUUID()}`;
   const dbScope = scope === "issue" ? ("ISSUE" as const) : ("COMMENT" as const);
   const freshCutoff = new Date(Date.now() - ATTACHMENT_PENDING_TTL_MS);

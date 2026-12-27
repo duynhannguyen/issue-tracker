@@ -19,6 +19,7 @@ import {
 } from "@/app/issues/[id]/_attachments/uploadAttachment";
 import { listActivity } from "@/lib/activity";
 import {
+  ATTACHMENT_CLEANUP_BATCH_SIZE,
   ATTACHMENT_PENDING_TTL_MS,
   ATTACHMENT_UPLOAD_URL_TTL_SECONDS,
   attachmentMarkdown,
@@ -960,6 +961,134 @@ describe("attachment APIs", () => {
       )
     );
     expect(statuses.sort()).toEqual([201, 400, 400, 400, 400]);
+  });
+
+  it("gives a file the extension of its declared type", async () => {
+    signInAs(member);
+    const presignName = async (filename: string, mimeType: string) =>
+      (
+        await (
+          await callRoute(presignUpload, "POST", {
+            params: { id: String(issue.id) },
+            body: { filename, mimeType, size: 1 },
+          })
+        ).json()
+      ).attachment.filename;
+    expect(await presignName("invoice.exe", "application/pdf")).toBe(
+      "invoice.exe.pdf"
+    );
+    expect(await presignName("page.html", "text/plain")).toBe("page.html.txt");
+    expect(await presignName("invoice.exe.", "application/pdf")).toMatch(
+      /\.pdf$/
+    );
+    expect(await presignName("photo.JPEG", "image/jpeg")).toBe("photo.JPEG");
+    expect(await presignName("README", "text/plain")).toBe("README.txt");
+    const long = await presignName(`${"a".repeat(196)}.exe`, "image/png");
+    expect(long).toHaveLength(MAX_ATTACHMENT_FILENAME_LENGTH);
+    expect(long.endsWith(".png")).toBe(true);
+  });
+
+  it("leaves no copy behind when a comment or an upload can't be finished", async () => {
+    signInAs(owner);
+    const presign = async (scope: "issue" | "comment") =>
+      (
+        await (
+          await callRoute(presignUpload, "POST", {
+            params: { id: String(issue.id) },
+            body: { filename: "a.png", mimeType: "image/png", size: 1, scope },
+          })
+        ).json()
+      ).attachment.id as string;
+    const post = (attachmentIds: string[], parentId?: number) =>
+      callRoute(postComment, "POST", {
+        params: { id: String(issue.id) },
+        body: { body: "File", attachmentIds, parentId },
+      });
+
+    // A bad parent is refused before anything is copied.
+    const first = await presign("comment");
+    expect((await post([first], 999_999)).status).toBe(404);
+    expect(storageMocks.copyObject).not.toHaveBeenCalled();
+
+    // Two comments at once with one file: the loser removes its copy.
+    const statuses = (await Promise.all([post([first]), post([first])])).map(
+      (res) => res.status
+    );
+    expect(statuses.sort()).toEqual([201, 400]);
+    const { storageKey } = await prisma.attachment.findUniqueOrThrow({
+      where: { id: first },
+    });
+
+    // The second file is gone, so the copy of the first one is removed.
+    const [second, third] = [await presign("comment"), await presign("comment")];
+    storageMocks.copyObject
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false);
+    expect((await post([second, third])).status).toBe(400);
+
+    // The issue filled up while this upload was running.
+    const late = await presign("issue");
+    await prisma.attachment.createMany({
+      data: Array.from({ length: MAX_ATTACHMENTS_PER_ISSUE }, (_, idx) => ({
+        issueId: issue.id,
+        uploaderId: owner.id,
+        scope: "ISSUE" as const,
+        storageKey: `late/${idx}`,
+        filename: "a.png",
+        mimeType: "image/png",
+        size: 1,
+        status: "READY" as const,
+      })),
+    });
+    expect(
+      (await callRoute(completeUpload, "POST", { params: { id: late } })).status
+    ).toBe(400);
+
+    const removed = storageMocks.deleteObjects.mock.calls.flatMap(
+      ([keys]) => keys
+    );
+    const copies = storageMocks.copyObject.mock.calls.map(([, to]) => to);
+    const missing = copies.at(-2)!; // Its source was gone, so it never existed.
+    for (const key of copies) {
+      if (key === storageKey || key === missing) continue;
+      expect(removed).toContain(key);
+      expect(
+        await prisma.pendingStorageDelete.count({ where: { storageKey: key } })
+      ).toBe(0);
+    }
+    expect(removed).not.toContain(storageKey);
+  });
+
+  it("cleanup cron drains more than one batch, and stops when R2 fails", async () => {
+    const past = new Date(Date.now() - 1000);
+    const total = ATTACHMENT_CLEANUP_BATCH_SIZE + 5;
+    await prisma.pendingStorageDelete.createMany({
+      data: Array.from({ length: total }, (_, idx) => ({
+        storageKey: `many/${idx}`,
+        deleteAfter: past,
+      })),
+    });
+    const run = async () =>
+      (
+        await cleanupCron(
+          new Request("http://localhost/cron", {
+            headers: { authorization: "Bearer test-cron-secret" },
+          })
+        )
+      ).json();
+
+    storageMocks.deleteObjects.mockImplementationOnce(async (keys) => ({
+      deleted: [],
+      failed: keys,
+    }));
+    expect(await run()).toMatchObject({
+      objectsDeleted: 0,
+      objectsFailed: ATTACHMENT_CLEANUP_BATCH_SIZE,
+    });
+    expect(await run()).toMatchObject({
+      objectsDeleted: total,
+      objectsFailed: 0,
+    });
   });
 
   it("cleanup cron retries failed R2 deletes, preserves READY rows, and demo reset queues R2 keys", async () => {

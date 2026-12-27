@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { drainPendingStorageDeletes } from "@/lib/attachments";
 import {
   ATTACHMENT_CLEANUP_BATCH_SIZE,
+  ATTACHMENT_CLEANUP_MAX_BATCHES,
   ATTACHMENT_PENDING_TTL_MS,
 } from "@/lib/attachmentsConstants";
 import { hasCronSecret } from "@/lib/cron";
@@ -49,10 +50,17 @@ export async function GET(req: Request) {
     });
   }
 
-  const drained = await drainPendingStorageDeletes({
-    limit: ATTACHMENT_CLEANUP_BATCH_SIZE,
-    now,
-  });
+  const drained = { deleted: 0, failed: 0 };
+  for (let batch = 0; batch < ATTACHMENT_CLEANUP_MAX_BATCHES; batch++) {
+    const { deleted, failed } = await drainPendingStorageDeletes({
+      limit: ATTACHMENT_CLEANUP_BATCH_SIZE,
+      now,
+    });
+    drained.deleted += deleted;
+    drained.failed += failed;
+    // Failed keys stay due, so the next batch would only try them again.
+    if (failed > 0 || deleted < ATTACHMENT_CLEANUP_BATCH_SIZE) break;
+  }
 
   return NextResponse.json({
     deleted: staleDeleted,
