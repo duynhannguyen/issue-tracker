@@ -233,7 +233,7 @@ const LabelPicker = ({
           type="button"
           variant="outline"
           color="gray"
-          disabled={disabled}
+          disabled={disabled && !canManage}
           aria-labelledby={ariaLabelledBy}
           className={classNames(
             "justify-between font-normal",
@@ -297,7 +297,7 @@ const LabelPicker = ({
                   {filteredLabels.map((label) => {
                     const isSelected = selectedSet.has(label.id);
                     const toggleDisabled =
-                      busy || (!isSelected && atIssueLimit);
+                      disabled || busy || (!isSelected && atIssueLimit);
                     return (
                       <li
                         key={label.id}
@@ -311,9 +311,11 @@ const LabelPicker = ({
                               : "cursor-pointer"
                           )}
                           title={
-                            !isSelected && atIssueLimit
-                              ? `Maximum ${MAX_LABELS_PER_ISSUE} labels per issue`
-                              : undefined
+                            disabled
+                              ? "You can't edit labels on this issue"
+                              : !isSelected && atIssueLimit
+                                ? `Maximum ${MAX_LABELS_PER_ISSUE} labels per issue`
+                                : undefined
                           }
                         >
                           <input

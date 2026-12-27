@@ -8,7 +8,7 @@ import { type ChangeEvent, useId, useState } from "react";
 import toast from "react-hot-toast";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { reread } from "@/app/helper/reread";
-import { parseIsoDate } from "@/lib/dueDate";
+import { parseIsoDate, MIN_DUE_DATE_YEAR } from "@/lib/dueDate";
 
 type DueDateSelectProps = {
   issueId: number;
@@ -51,13 +51,28 @@ const DueDateSelect = ({ issueId, dueDate, disabled }: DueDateSelectProps) => {
   };
 
   const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    if (event.target.validity.badInput) return;
     const raw = event.target.value;
     if (!raw) {
       void saveDate(null);
       return;
     }
-    if (parseIsoDate(raw)) {
-      void saveDate(raw);
+    const parsed = parseIsoDate(raw);
+    if (!parsed) return;
+    // Typing a 4-digit year emits valid intermediate years (e.g. "0002-12-30").
+    // Hold them in local draft state until a complete year is entered.
+    if (parsed.getUTCFullYear() < MIN_DUE_DATE_YEAR) {
+      setDraft({ base: dueDate, value: raw });
+      return;
+    }
+    void saveDate(raw);
+  };
+
+  const handleBlur = () => {
+    if (!draft || draft.base !== dueDate) return;
+    const parsed = draft.value ? parseIsoDate(draft.value) : null;
+    if (draft.value && (!parsed || parsed.getUTCFullYear() < MIN_DUE_DATE_YEAR)) {
+      setDraft(null);
     }
   };
 
@@ -87,6 +102,7 @@ const DueDateSelect = ({ issueId, dueDate, disabled }: DueDateSelectProps) => {
         type="date"
         value={current ?? ""}
         onChange={handleChange}
+        onBlur={handleBlur}
         disabled={disabled || isSaving}
         className="w-full rounded border border-[--gray-7] bg-[--color-surface] px-2 py-1.5 text-sm text-[--gray-12] focus:border-[--accent-8] focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
       />

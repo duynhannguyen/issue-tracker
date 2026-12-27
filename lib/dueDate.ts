@@ -2,6 +2,7 @@
 import type { Status } from "@prisma/client";
 
 export const DUE_SOON_DAYS = 3;
+export const MIN_DUE_DATE_YEAR = 1900;
 export const DUE_FILTERS = ["overdue", "soon", "none"] as const;
 export type DueFilter = (typeof DUE_FILTERS)[number];
 export type DueDateState = "none" | "overdue" | "soon" | "upcoming" | "done";
