@@ -11,6 +11,7 @@ import {
   moveIssue,
 } from "@/lib/board";
 import { STATUSES } from "@/lib/labels";
+import { parseIsoDate } from "@/lib/dueDate";
 import prisma from "@/prisma/client";
 import { createGroup, createUser, resetDb } from "./helpers";
 
@@ -27,6 +28,8 @@ const card = (
   canAssign: true,
   assignedToUserId: null,
   assignee: null,
+  dueDate: null,
+  labels: [],
 });
 
 const columns = (): BoardColumn[] => [
@@ -144,6 +147,8 @@ describe("getBoard", () => {
       author?: User;
       assignee?: User;
       description?: string;
+      dueDate?: string;
+      labelIds?: number[];
     } = {},
     inGroup = group
   ) =>
@@ -156,6 +161,10 @@ describe("getBoard", () => {
         groupId: inGroup.id,
         authorId: (data.author ?? owner).id,
         assignedToUserId: data.assignee?.id,
+        dueDate: data.dueDate ? parseIsoDate(data.dueDate) : null,
+        ...(data.labelIds && {
+          labels: { create: data.labelIds.map((labelId) => ({ labelId })) },
+        }),
       },
     });
   const actorOf = (user: User, role: "OWNER" | "MEMBER") => ({
@@ -265,5 +274,115 @@ describe("getBoard", () => {
       "assigned to me": false,
       "not mine": false,
     });
+  });
+
+  it("includes ISO dueDate and labels sorted by name ascending", async () => {
+    const zebra = await prisma.label.create({
+      data: { groupId: group.id, name: "zebra", color: "purple" },
+    });
+    const alpha = await prisma.label.create({
+      data: { groupId: group.id, name: "alpha", color: "green" },
+    });
+    await add({
+      title: "labeled",
+      dueDate: "2026-12-30",
+      labelIds: [zebra.id, alpha.id],
+    });
+    await add({ title: "plain" });
+
+    const [open] = await getBoard(group.id, actorOf(owner, "OWNER"));
+    const labeled = open.issues.find((c) => c.title === "labeled")!;
+    const plain = open.issues.find((c) => c.title === "plain")!;
+    expect(labeled.dueDate).toBe("2026-12-30");
+    expect(labeled.labels).toEqual([
+      { id: alpha.id, name: "alpha", color: "green" },
+      { id: zebra.id, name: "zebra", color: "purple" },
+    ]);
+    expect(plain.dueDate).toBeNull();
+    expect(plain.labels).toEqual([]);
+  });
+
+  it("filters columns and totals by priority, label, assignee=me, and due=overdue", async () => {
+    const now = new Date("2026-12-27T12:00:00Z");
+    const bug = await prisma.label.create({
+      data: { groupId: group.id, name: "bug", color: "red" },
+    });
+    const docs = await prisma.label.create({
+      data: { groupId: group.id, name: "docs", color: "blue" },
+    });
+
+    await add({
+      title: "match all",
+      status: "OPEN",
+      priority: "HIGH",
+      assignee: member,
+      dueDate: "2026-12-26",
+      labelIds: [bug.id],
+    });
+    await add({
+      title: "closed overdue",
+      status: "CLOSED",
+      priority: "HIGH",
+      assignee: member,
+      dueDate: "2026-12-20",
+      labelIds: [bug.id],
+    });
+    await add({
+      title: "wrong priority",
+      status: "IN_PROGRESS",
+      priority: "LOW",
+      assignee: member,
+      dueDate: "2026-12-25",
+      labelIds: [bug.id],
+    });
+    await add({
+      title: "wrong assignee",
+      status: "OPEN",
+      priority: "HIGH",
+      assignee: other,
+      dueDate: "2026-12-24",
+      labelIds: [docs.id],
+    });
+
+    const byPriority = await getBoard(
+      group.id,
+      actorOf(member, "MEMBER"),
+      { priority: "HIGH" },
+      now
+    );
+    expect(byPriority.map((c) => c.total)).toEqual([2, 0, 1]);
+
+    const byLabel = await getBoard(
+      group.id,
+      actorOf(member, "MEMBER"),
+      { label: bug.id },
+      now
+    );
+    expect(byLabel.map((c) => c.total)).toEqual([1, 1, 1]);
+
+    const byMe = await getBoard(
+      group.id,
+      actorOf(member, "MEMBER"),
+      { assignee: "me" },
+      now
+    );
+    expect(byMe.map((c) => c.total)).toEqual([1, 1, 1]);
+
+    const byOverdue = await getBoard(
+      group.id,
+      actorOf(member, "MEMBER"),
+      { due: "overdue" },
+      now
+    );
+    expect(byOverdue.map((c) => c.total)).toEqual([2, 1, 0]);
+
+    const combined = await getBoard(
+      group.id,
+      actorOf(member, "MEMBER"),
+      { priority: "HIGH", label: bug.id, assignee: "me", due: "overdue" },
+      now
+    );
+    expect(combined.map((c) => c.total)).toEqual([1, 0, 0]);
+    expect(combined[0].issues.map((c) => c.title)).toEqual(["match all"]);
   });
 });
