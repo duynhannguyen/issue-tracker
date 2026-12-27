@@ -11,6 +11,14 @@ describe("changeText", () => {
     ["ASSIGNEE", null, "Ben", "assigned this to Ben"],
     ["ASSIGNEE", "Ben", null, "unassigned Ben"],
     ["ASSIGNEE", "Ben", "Cat", "changed the assignee from Ben to Cat"],
+    ["DUE_DATE", null, "2026-12-30", "set due date to Dec 30, 2026"],
+    [
+      "DUE_DATE",
+      "2026-12-30",
+      "2027-01-05",
+      "changed due date from Dec 30, 2026 to Jan 5, 2027",
+    ],
+    ["DUE_DATE", "2026-12-30", null, "removed the due date"],
   ] as const)("describes %s %s to %s", (field, oldValue, newValue, text) => {
     expect(changeText({ field, oldValue, newValue })).toBe(text);
   });
