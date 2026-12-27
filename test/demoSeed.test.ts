@@ -5,6 +5,14 @@ import {
   DEMO_SEARCH_WORD,
 } from "@/lib/demo";
 import { seedDemo } from "@/lib/demoSeed";
+import {
+  addDaysIso,
+  DUE_SOON_DAYS,
+  getDueDateState,
+  toIsoDate,
+  todayIsoUtc,
+} from "@/lib/dueDate";
+import { isLabelColor } from "@/lib/issueLabelsConstants";
 import prisma from "@/prisma/client";
 import { createGroup, createIssue, createUser, resetDb } from "./helpers";
 
@@ -203,5 +211,82 @@ describe("seedDemo", () => {
     expect(await prisma.issue.count()).toBe(36);
     expect(await prisma.issue.findUnique({ where: { id: added.id } })).toBeNull();
     expect(await prisma.comment.count({ where: { body: "spam" } })).toBe(0);
+  });
+
+  test("seeds demo labels, issue labels, and mixed due dates idempotently", async () => {
+    const fixedNow = new Date("2026-12-27T12:00:00.000Z");
+    const todayIso = todayIsoUtc(fixedNow);
+    const soonEndIso = addDaysIso(todayIso, DUE_SOON_DAYS);
+
+    await seedDemo(prisma, fixedNow);
+
+    const group = await demoGroup();
+    const labels = await prisma.label.findMany({
+      where: { groupId: group.id },
+      orderBy: { name: "asc" },
+    });
+    expect(labels.map((l) => l.name)).toEqual([
+      "Bug",
+      "Docs",
+      "Feature",
+      "Performance",
+      "Security",
+      "UX",
+    ]);
+    expect(labels.every((l) => isLabelColor(l.color))).toBe(true);
+
+    const issueLabelCount = await prisma.issueLabel.count({
+      where: { issue: { groupId: group.id } },
+    });
+    expect(issueLabelCount).toBeGreaterThan(0);
+
+    const issues = await prisma.issue.findMany({
+      where: { groupId: group.id },
+    });
+    const overdueOpen = issues.filter(
+      (i) =>
+        i.status !== "CLOSED" &&
+        i.dueDate !== null &&
+        toIsoDate(i.dueDate)! < todayIso
+    );
+    const dueSoonOpen = issues.filter((i) => {
+      const iso = toIsoDate(i.dueDate);
+      return (
+        i.status !== "CLOSED" &&
+        iso !== null &&
+        getDueDateState(iso, i.status, todayIso) === "soon" &&
+        iso >= todayIso &&
+        iso <= soonEndIso
+      );
+    });
+    const upcoming = issues.filter((i) => {
+      const iso = toIsoDate(i.dueDate);
+      return iso !== null && iso > soonEndIso;
+    });
+    const undated = issues.filter((i) => i.dueDate === null);
+
+    expect(overdueOpen.length).toBeGreaterThanOrEqual(1);
+    expect(dueSoonOpen.length).toBeGreaterThanOrEqual(1);
+    expect(upcoming.length).toBeGreaterThanOrEqual(1);
+    expect(undated.length).toBeGreaterThanOrEqual(1);
+
+    // Extra label added in the demo group cascades cleanly on re-run without duplicates.
+    await prisma.label.create({
+      data: { groupId: group.id, name: "Vandal", color: "gray" },
+    });
+
+    await seedDemo(prisma, fixedNow);
+
+    const reseededGroup = await demoGroup();
+    const reseededLabels = await prisma.label.findMany({
+      where: { groupId: reseededGroup.id },
+    });
+    expect(reseededLabels).toHaveLength(6);
+    expect(reseededLabels.some((l) => l.name === "Vandal")).toBe(false);
+    expect(
+      await prisma.issueLabel.count({
+        where: { issue: { groupId: reseededGroup.id } },
+      })
+    ).toBe(issueLabelCount);
   });
 });

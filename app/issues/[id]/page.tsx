@@ -5,20 +5,29 @@ import { CustomLink } from "@/app/_components";
 import MarkIssueRead from "@/app/_notifications/MarkIssueRead";
 import LiveRefresh from "@/app/_realtime/LiveRefresh";
 import LiveStatus from "@/app/_realtime/LiveStatus";
+import { IssueLabelsSelect } from "@/app/issues/_components/LabelPicker";
 import { AccessError, guardPage, requireIssue } from "@/lib/access";
 import { nameOf } from "@/lib/activity";
 import { isDemoUser } from "@/lib/demo";
+import { toIsoDate } from "@/lib/dueDate";
+import {
+  DEFAULT_LABEL_COLOR,
+  isLabelColor,
+  type LabelDto,
+} from "@/lib/issueLabelsConstants";
 import {
   canAssignIssue,
   canDeleteAttachment,
   canDeleteIssue,
   canEditIssue,
+  canManageLabels,
 } from "@/lib/permissions";
 import { isStorageEnabled } from "@/lib/storage";
 import prisma from "@/prisma/client";
 import ActivitySection from "./_activity/ActivitySection";
 import AssignSelect from "./AssignSelect";
 import DeleteIssueButton from "./DeleteIssueButton";
+import DueDateSelect from "./DueDateSelect";
 import EditIssueButton from "./EditIssueButton";
 import IssueDetails from "./IssueDetails";
 import PrioritySelect from "./PrioritySelect";
@@ -33,7 +42,7 @@ const IssueDetailPage = async ({ params }: Props) => {
   const { issue, group, user, actor } = await guardPage(
     getIssue((await params).id)
   );
-  const [author, rawAttachments] = await Promise.all([
+  const [author, rawAttachments, rawIssueLabels] = await Promise.all([
     prisma.user.findUnique({
       where: { id: issue.authorId },
       select: { name: true, image: true },
@@ -55,7 +64,19 @@ const IssueDetailPage = async ({ params }: Props) => {
         scope: true,
       },
     }),
+    prisma.issueLabel.findMany({
+      where: { issueId: issue.id },
+      orderBy: [{ label: { name: "asc" } }, { labelId: "asc" }],
+      select: {
+        label: { select: { id: true, name: true, color: true } },
+      },
+    }),
   ]);
+  const issueLabels: LabelDto[] = rawIssueLabels.map(({ label }) => ({
+    id: label.id,
+    name: label.name,
+    color: isLabelColor(label.color) ? label.color : DEFAULT_LABEL_COLOR,
+  }));
   const createdBy = {
     id: issue.authorId,
     name: nameOf(author ?? undefined),
@@ -88,6 +109,7 @@ const IssueDetailPage = async ({ params }: Props) => {
           issue={issue}
           authorName={author?.name ?? "Unknown"}
           attachments={issueAttachments}
+          labels={issueLabels}
           canUpload={canAttach && canEditIssue(actor, issue)}
         />
         <section
@@ -109,6 +131,18 @@ const IssueDetailPage = async ({ params }: Props) => {
             groupId={group.id}
             assignedToUserId={issue.assignedToUserId}
             disabled={!canAssignIssue(actor, issue)}
+          />
+          <DueDateSelect
+            issueId={issue.id}
+            dueDate={toIsoDate(issue.dueDate)}
+            disabled={!canEditIssue(actor, issue)}
+          />
+          <IssueLabelsSelect
+            issueId={issue.id}
+            groupId={group.id}
+            initialLabels={issueLabels}
+            disabled={!canEditIssue(actor, issue)}
+            canManage={canManageLabels(actor)}
           />
           {canEditIssue(actor, issue) && <EditIssueButton issueId={issue.id} />}
           {canDeleteIssue(actor, issue) && (

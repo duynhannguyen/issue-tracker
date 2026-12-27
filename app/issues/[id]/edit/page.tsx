@@ -7,6 +7,7 @@ import { guardPage, requireIssue } from "@/lib/access";
 import { isDemoUser } from "@/lib/demo";
 import { canEditIssue } from "@/lib/permissions";
 import { isStorageEnabled } from "@/lib/storage";
+import prisma from "@/prisma/client";
 
 export const metadata: Metadata = { title: "Issue Tracker | Edit issue" };
 
@@ -17,6 +18,11 @@ const EditIssuePage = async ({
 }) => {
   const { issue, user, actor } = await guardPage(requireIssue((await params).id));
   if (!canEditIssue(actor, issue)) notFound();
+  const issueLabels = await prisma.issueLabel.findMany({
+    where: { issueId: issue.id },
+    orderBy: [{ label: { name: "asc" } }, { labelId: "asc" }],
+    select: { labelId: true },
+  });
 
   return (
     <div className="space-y-4">
@@ -27,6 +33,7 @@ const EditIssuePage = async ({
           groupId={issue.groupId}
           issue={issue}
           canAttach={isStorageEnabled() && !isDemoUser(user)}
+          initialLabelIds={issueLabels.map((row) => row.labelId)}
         />
       </div>
     </div>

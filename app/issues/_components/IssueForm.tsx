@@ -15,6 +15,7 @@ import SimpleMDE from "react-simplemde-editor";
 import { z } from "zod";
 import {
   ErrorMessage,
+  LabelBadge,
   PriorityLabel,
   Spinner,
   StatusBadge,
@@ -23,10 +24,18 @@ import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { reread } from "@/app/helper/reread";
 import { createIssueSchema, updateIssueSchema } from "@/app/validationSchema";
 import { ATTACHMENT_ACCEPT_ATTR } from "@/lib/attachmentsConstants";
+import { toIsoDate } from "@/lib/dueDate";
+import type { LabelDto } from "@/lib/issueLabelsConstants";
 import { PRIORITIES, STATUSES } from "@/lib/labels";
+import LabelPicker, { useGroupLabels } from "./LabelPicker";
 import { useEditorAttachments } from "./useEditorAttachments";
 
-type IssueFormProps = { groupId: number; issue?: Issue; canAttach?: boolean };
+type IssueFormProps = {
+  groupId: number;
+  issue?: Issue;
+  canAttach?: boolean;
+  initialLabelIds?: number[];
+};
 
 // The group comes from the page, not from a field.
 const newIssueSchema = createIssueSchema.omit({ groupId: true });
@@ -78,12 +87,22 @@ const toolbarAfterImage = [
   "guide",
 ] as const;
 
-const IssueForm = ({ groupId, issue, canAttach }: IssueFormProps) => {
+const IssueForm = ({
+  groupId,
+  issue,
+  canAttach,
+  initialLabelIds,
+}: IssueFormProps) => {
   const router = useRouter();
   const queryClient = useQueryClient();
   const id = useId();
   const [error, setError] = useState("");
   const [isSubmitting, setSubmitting] = useState(false);
+  const { data: groupLabels } = useGroupLabels(groupId);
+  const labelsById = useMemo(
+    () => new Map((groupLabels ?? []).map((label) => [label.id, label])),
+    [groupLabels]
+  );
   // A file belongs to an issue, so a new issue has to be saved first.
   const attachIssueId = canAttach ? issue?.id : undefined;
   const canAttachHere = attachIssueId !== undefined;
@@ -121,6 +140,8 @@ const IssueForm = ({ groupId, issue, canAttach }: IssueFormProps) => {
       description: issue?.description ?? "",
       status: issue?.status,
       priority: issue?.priority ?? "MEDIUM",
+      dueDate: toIsoDate(issue?.dueDate) ?? null,
+      labelIds: initialLabelIds ?? [],
     },
   });
 
@@ -132,7 +153,9 @@ const IssueForm = ({ groupId, issue, canAttach }: IssueFormProps) => {
         // Send only what this person changed, so that saving a new title
         // doesn't undo a status that someone else set in the meantime.
         const changes = Object.fromEntries(
-          Object.entries(data).filter(([field]) => field in dirtyFields)
+          Object.entries(data).filter(([field]) =>
+            Boolean(dirtyFields[field as keyof typeof dirtyFields])
+          )
         );
         await axios.patch(`/api/issue/${issue.id}`, changes);
         reread(queryClient, ["activity", issue.id]);
@@ -214,7 +237,69 @@ const IssueForm = ({ groupId, issue, canAttach }: IssueFormProps) => {
             />
           </div>
         )}
+        <div>
+          <Label htmlFor={`${id}-dueDate`}>Due date</Label>
+          <Controller
+            name="dueDate"
+            control={control}
+            render={({ field }) => (
+              <Flex align="center" gap="2">
+                <input
+                  id={`${id}-dueDate`}
+                  type="date"
+                  value={field.value ?? ""}
+                  onBlur={field.onBlur}
+                  onChange={(event) =>
+                    field.onChange(event.target.value || null)
+                  }
+                  className="rounded border border-[--gray-7] bg-[--color-surface] px-2 py-1 text-sm text-[--gray-12] focus:border-[--accent-8] focus:outline-none"
+                />
+                {field.value && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    color="gray"
+                    size="1"
+                    aria-label="Clear due date"
+                    onClick={() => field.onChange(null)}
+                  >
+                    Clear
+                  </Button>
+                )}
+              </Flex>
+            )}
+          />
+          <ErrorMessage>{errors.dueDate?.message}</ErrorMessage>
+        </div>
       </Flex>
+
+      <div>
+        <Label id={`${id}-labels`}>Labels</Label>
+        <Controller
+          name="labelIds"
+          control={control}
+          render={({ field }) => {
+            const selectedIds = field.value ?? [];
+            const selectedLabels = selectedIds
+              .map((labelId) => labelsById.get(labelId))
+              .filter((label): label is LabelDto => label !== undefined);
+            return (
+              <Flex align="center" gap="2" wrap="wrap">
+                <LabelPicker
+                  groupId={groupId}
+                  selectedIds={selectedIds}
+                  onChange={field.onChange}
+                  ariaLabelledBy={`${id}-labels`}
+                />
+                {selectedLabels.map((label) => (
+                  <LabelBadge key={label.id} label={label} size="1" />
+                ))}
+              </Flex>
+            );
+          }}
+        />
+        <ErrorMessage>{errors.labelIds?.message}</ErrorMessage>
+      </div>
 
       <div>
         <Label id={`${id}-description`}>Description</Label>

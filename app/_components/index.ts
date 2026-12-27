@@ -1,5 +1,7 @@
 export { default as CustomLink } from "./CustomLink";
+export { default as DueDateBadge } from "./DueDateBadge";
 export { default as ErrorMessage } from "./ErrorMessage";
+export { default as LabelBadge } from "./LabelBadge";
 export { default as Panel } from "./Panel";
 export { default as PriorityLabel } from "./PriorityLabel";
 export { default as StatusBadge } from "./StatusBadge";
