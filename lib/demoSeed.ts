@@ -429,6 +429,167 @@ export async function seedDemo(
         await tx.commentReaction.createMany({ data: sampleReactions });
       }
 
+      // Realistic activity history for the Demo user so the demo account starts
+      // with a lively badge showcase (Silver/Amber frame) across categories.
+      const closedIssues = issues.filter((issue) => issue.status === "CLOSED");
+      const inProgressIssues = issues.filter(
+        (issue) => issue.status === "IN_PROGRESS"
+      );
+      const demoDay = (daysBack: number, hourUtc: number) => {
+        const base = new Date(
+          Date.UTC(
+            now.getUTCFullYear(),
+            now.getUTCMonth(),
+            now.getUTCDate() - daysBack,
+            hourUtc,
+            0,
+            0
+          )
+        );
+        return base.getTime() > now.getTime()
+          ? new Date(now.getTime() - 30 * 60 * 1000)
+          : base;
+      };
+
+      const demoChanges: {
+        issueId: number;
+        actorId: string;
+        field:
+          | "STATUS"
+          | "ASSIGNEE"
+          | "DUE_DATE"
+          | "PRIORITY"
+          | "TITLE"
+          | "DESCRIPTION";
+        oldValue: string | null;
+        newValue: string | null;
+        createdAt: Date;
+      }[] = [];
+
+      // Close all 12 CLOSED issues as Demo (3 on the same day for Hat Trick,
+      // several within 1 hour / 24 hours for Quick Draw & Same-Day Fix, and
+      // covering a continuous 7+ day streak).
+      closedIssues.forEach((issue, k) => {
+        let closedAt: Date;
+        if (k === 0) {
+          closedAt = new Date(issue.createdAt.getTime() + 30 * 60 * 1000);
+        } else if (k < 5) {
+          closedAt = new Date(issue.createdAt.getTime() + 6 * 60 * 60 * 1000);
+        } else if (k >= 5 && k <= 7) {
+          // 3 issues closed on the same Vietnam calendar day (09:00-13:00 VN = 02:00-06:00 UTC).
+          closedAt = demoDay(1, 2 + (k - 5) * 2);
+        } else {
+          closedAt = demoDay(k - 6, 4);
+        }
+        if (closedAt.getTime() > now.getTime()) {
+          closedAt = new Date(now.getTime() - (k + 1) * 15 * 60 * 1000);
+        }
+        demoChanges.push({
+          issueId: issue.id,
+          actorId: demo.id,
+          field: "STATUS",
+          oldValue: "IN_PROGRESS",
+          newValue: "CLOSED",
+          createdAt: closedAt,
+        });
+      });
+
+      // Move 10 IN_PROGRESS issues into progress (Momentum badge).
+      inProgressIssues.slice(0, 10).forEach((issue, k) => {
+        demoChanges.push({
+          issueId: issue.id,
+          actorId: demo.id,
+          field: "STATUS",
+          oldValue: "OPEN",
+          newValue: "IN_PROGRESS",
+          createdAt: demoDay(k % 7, 5),
+        });
+      });
+
+      // Planning & coordination history (10 each for Coordinator, Deadline
+      // Keeper, Priority Setter, Title Polisher, and Wordsmith).
+      issues.slice(0, 10).forEach((issue, k) => {
+        const at = demoDay(k % 8, 6);
+        demoChanges.push(
+          {
+            issueId: issue.id,
+            actorId: demo.id,
+            field: "ASSIGNEE",
+            oldValue: null,
+            newValue: issue.assignedToUserId ?? mai.id,
+            createdAt: at,
+          },
+          {
+            issueId: issue.id,
+            actorId: demo.id,
+            field: "DUE_DATE",
+            oldValue: null,
+            newValue: addDaysIso(todayIso, k + 1),
+            createdAt: at,
+          },
+          {
+            issueId: issue.id,
+            actorId: demo.id,
+            field: "PRIORITY",
+            oldValue: "MEDIUM",
+            newValue: issue.priority,
+            createdAt: at,
+          },
+          {
+            issueId: issue.id,
+            actorId: demo.id,
+            field: "TITLE",
+            oldValue: `${issue.title} (draft)`,
+            newValue: issue.title,
+            createdAt: at,
+          },
+          {
+            issueId: issue.id,
+            actorId: demo.id,
+            field: "DESCRIPTION",
+            oldValue: null,
+            newValue: null,
+            createdAt: at,
+          }
+        );
+      });
+
+      await tx.issueChange.createMany({ data: demoChanges });
+
+      // Extra comments by Demo across issues (Contributor + streak coverage).
+      const demoCommentLines = [
+        "Reproduced this locally — digging into the root cause now.",
+        "I pushed a quick fix and double-checked the edge cases.",
+        "Looks crisp on both light and dark mode!",
+        "Let's keep this scoped tightly for the next release.",
+        "Verified the behavior after the latest update.",
+        "Good call, added a follow-up note in the description.",
+        "Closing this out once the regression check passes.",
+        "Confirmed on Chrome, Firefox, and Safari.",
+        "Ready for a second pair of eyes whenever you're free.",
+        "Thanks for flagging this early!",
+      ];
+      await tx.comment.createMany({
+        data: demoCommentLines.map((body, k) => ({
+          issueId: issues[(k * 3) % issues.length].id,
+          authorId: demo.id,
+          body,
+          createdAt: demoDay(k % 8, 7),
+        })),
+      });
+
+      // Give Mai a few closed HIGH/LOW events so teammates show Bronze frames.
+      await tx.issueChange.createMany({
+        data: issues.slice(12, 16).map((issue, k) => ({
+          issueId: issue.id,
+          actorId: mai.id,
+          field: "STATUS" as const,
+          oldValue: "OPEN",
+          newValue: "CLOSED",
+          createdAt: demoDay(k + 1, 8),
+        })),
+      });
+
       return { groupId: group.id, issueCount: issues.length };
     },
     { timeout: 30_000, maxWait: 10_000 }

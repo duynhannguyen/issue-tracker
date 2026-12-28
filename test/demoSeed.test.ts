@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "vitest";
+import { getUserBadgeSummary } from "@/lib/badges";
 import {
   DEMO_EMAIL,
   DEMO_GROUP_NAME,
@@ -288,5 +289,19 @@ describe("seedDemo", () => {
         where: { issue: { groupId: reseededGroup.id } },
       })
     ).toBe(issueLabelCount);
+  });
+
+  test("unlocks a lively showcase of badges for the demo user", async () => {
+    const fixedNow = new Date("2026-12-28T12:00:00.000Z");
+    await seedDemo(prisma, fixedNow);
+
+    const demo = await prisma.user.findUniqueOrThrow({
+      where: { email: DEMO_EMAIL },
+    });
+    const summary = await getUserBadgeSummary(demo.id);
+
+    expect(summary.unlockedCount).toBeGreaterThanOrEqual(15);
+    expect(["silver", "amber", "legend"]).toContain(summary.tier.id);
+    expect(summary.topBadges).toHaveLength(3);
   });
 });
