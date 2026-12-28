@@ -1,5 +1,10 @@
 import z from "zod";
 import {
+  DEFAULT_TOKEN_LIFETIME_DAYS,
+  MAX_TOKEN_NAME_LENGTH,
+  TOKEN_LIFETIMES_DAYS,
+} from "@/lib/apiTokensConstants";
+import {
   ALLOWED_MIME_TYPES,
   MAX_ATTACHMENT_FILENAME_LENGTH,
   MAX_ATTACHMENT_ID_LENGTH,
@@ -245,3 +250,14 @@ export const issueApiQuerySchema = z
   .strict();
 
 export type IssueApiQuery = z.infer<typeof issueApiQuerySchema>;
+
+export const createTokenSchema = z.object({
+  name: text("Name", MAX_TOKEN_NAME_LENGTH),
+  expiresInDays: z
+    .number()
+    .refine(
+      (days) => (TOKEN_LIFETIMES_DAYS as readonly number[]).includes(days),
+      "A token can last 30, 90 or 365 days"
+    )
+    .default(DEFAULT_TOKEN_LIFETIME_DAYS),
+});
