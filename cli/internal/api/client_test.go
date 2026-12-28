@@ -120,3 +120,22 @@ func TestRefusedConnectionSavedNothing(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+func TestAJSON500OnAWriteMayHaveSaved(t *testing.T) {
+	s := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(500)
+		w.Write([]byte(`{"error":"Something went wrong"}`))
+	})
+	client := New(s.URL, "trk_x", "dev")
+
+	_, _, writeErr := client.CreateIssue(ctx, map[string]any{"title": "x"})
+	_, _, readErr := client.Groups(ctx)
+
+	if writeErr == nil || !strings.Contains(writeErr.Error(), "Something went wrong") ||
+		!strings.Contains(writeErr.Error(), maybeSaved) {
+		t.Errorf("write: %v", writeErr)
+	}
+	if readErr == nil || strings.Contains(readErr.Error(), maybeSaved) {
+		t.Errorf("read: %v", readErr)
+	}
+}

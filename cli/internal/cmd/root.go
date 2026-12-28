@@ -63,9 +63,30 @@ func (a *app) command(use, short string, args cobra.PositionalArgs,
 		Use: use, Short: short, Args: args,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			a.started = true
+			if err := refuseEmpty(cmd); err != nil {
+				return err
+			}
 			return run(cmd, args)
 		},
 	}
+}
+
+// Flags that pick something. Given but empty, as from an unset variable in a
+// script, they must not quietly mean "everything" or "the default".
+var choosing = []string{"group", "status", "priority", "assignee", "label", "due", "search"}
+
+func refuseEmpty(cmd *cobra.Command) error {
+	for _, name := range choosing {
+		flag := cmd.Flags().Lookup(name)
+		if flag == nil || !flag.Changed {
+			continue
+		}
+		// A repeatable flag shows one empty value as "[]".
+		if value := flag.Value.String(); value == "" || value == "[]" {
+			return &core.UsageError{Message: "--" + name + " is empty"}
+		}
+	}
+	return nil
 }
 
 func (a *app) root() *cobra.Command {

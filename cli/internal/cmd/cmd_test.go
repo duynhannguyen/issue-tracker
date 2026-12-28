@@ -265,3 +265,32 @@ func TestBodySourcesAndEmptyValues(t *testing.T) {
 		t.Errorf("empty title: %+v", got[2])
 	}
 }
+
+// A script with an unset variable must not get an unfiltered list.
+func TestAGivenButEmptyFlagIsRefused(t *testing.T) {
+	cases := [][]string{
+		{"members", "--group", ""},
+		{"labels", "--group", ""},
+	}
+	for _, flag := range []string{"--group", "--status", "--priority", "--assignee", "--label", "--due", "--search"} {
+		cases = append(cases, []string{"issue", "list", flag, ""})
+	}
+	for _, flag := range []string{"--group", "--priority", "--assignee", "--label", "--due"} {
+		cases = append(cases, []string{"issue", "create", "--title", "T", "--body", "B", flag, ""})
+	}
+	for _, args := range cases {
+		c := newCLI(t)
+		code, _, errOut := c.run(args...)
+		if code != 2 || len(c.server.Requests()) != 0 {
+			t.Errorf("%q: code %d, %d requests, %q", args, code, len(c.server.Requests()), errOut)
+		}
+	}
+}
+
+func TestBodyHelpWarnsAboutPowerShell51(t *testing.T) {
+	for _, command := range []string{"create", "edit", "comment"} {
+		if _, out, _ := newCLI(t).run("issue", command, "--help"); !strings.Contains(out, "PowerShell 5.1") {
+			t.Errorf("%s: %s", command, out)
+		}
+	}
+}

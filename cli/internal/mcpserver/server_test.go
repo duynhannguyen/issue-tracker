@@ -150,3 +150,21 @@ func TestTheBinarySpeaksOnlyTheProtocol(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestEmptyArgumentsAreRefused(t *testing.T) {
+	f, s := connect(t)
+
+	for name, args := range map[string]map[string]any{
+		"list_issues":  {"status": ""},
+		"list_members": {"group": ""},
+		"create_issue": {"title": "T", "body": "B", "assignee": ""},
+		"update_issue": {"id": 12, "due": ""},
+	} {
+		if res, text := call(t, s, name, args); !res.IsError || !strings.Contains(text, "empty") {
+			t.Errorf("%s: %s", name, text)
+		}
+	}
+	if n := len(f.server.Requests()); n != 0 {
+		t.Errorf("%d requests were sent", n)
+	}
+}

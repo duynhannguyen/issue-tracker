@@ -35,7 +35,7 @@ func (a *app) written(raw json.RawMessage, what string, id int) error {
 }
 
 func bodyFlags(cmd *cobra.Command, text, file *string) {
-	cmd.Flags().StringVar(text, "body", "", `text, or "-" for standard input`)
+	cmd.Flags().StringVar(text, "body", "", `text, or "-" for standard input (Windows PowerShell 5.1: use --body-file)`)
 	cmd.Flags().StringVar(file, "body-file", "", "file with the text")
 	cmd.MarkFlagsMutuallyExclusive("body", "body-file")
 }

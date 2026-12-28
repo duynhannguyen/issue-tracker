@@ -70,6 +70,15 @@ make more tokens. Revoke it on the same page. Every command takes `--json`.
 `TRK_TOKEN`, `TRK_URL` and `TRK_GROUP` override the saved settings, which live in
 `%APPDATA%\trk\config.json`.
 
+**Windows PowerShell 5.1** turns letters such as `ử` into `?` when you pipe text
+into a program, and `trk` cannot tell. Use `--body-file`, or run this first:
+
+```powershell
+$OutputEncoding = [Text.UTF8Encoding]::new()
+```
+
+PowerShell 7 needs neither.
+
 To use it as an MCP server, run `trk login` once, then add this to your client:
 
 ```json

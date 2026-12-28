@@ -4,6 +4,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -65,11 +66,31 @@ type server struct {
 	service func() (*core.Service, error)
 }
 
+// refuseEmpty stops an empty filter from quietly meaning "everything".
+func refuseEmpty(arguments json.RawMessage) error {
+	var given map[string]any
+	if len(arguments) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(arguments, &given); err != nil {
+		return err
+	}
+	for _, name := range []string{"group", "status", "priority", "assignee", "label", "due", "search"} {
+		if given[name] == "" {
+			return fmt.Errorf("%s is empty; leave it out", name)
+		}
+	}
+	return nil
+}
+
 // add registers one tool. Its result is the server's JSON.
 func add[In any](s *server, name, description string, hints mcp.ToolAnnotations,
 	run func(context.Context, *core.Service, In) (json.RawMessage, error)) {
 	mcp.AddTool(s.mcp, &mcp.Tool{Name: name, Description: description, Annotations: &hints},
-		func(ctx context.Context, _ *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+			if err := refuseEmpty(req.Params.Arguments); err != nil {
+				return nil, nil, err
+			}
 			service, err := s.service()
 			if err != nil {
 				return nil, nil, err

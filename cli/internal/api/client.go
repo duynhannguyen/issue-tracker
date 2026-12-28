@@ -103,10 +103,11 @@ func (c *Client) do(ctx context.Context, method, path string, body, out any) (js
 		var answer struct {
 			Error string `json:"error"`
 		}
-		if json.Unmarshal(data, &answer) == nil && answer.Error != "" {
-			return nil, &Error{res.StatusCode, answer.Error}
-		}
 		message := fmt.Sprintf("The server answered %d.", res.StatusCode)
+		if json.Unmarshal(data, &answer) == nil && answer.Error != "" {
+			message = answer.Error
+		}
+		// A server that failed may have failed after it saved.
 		if res.StatusCode >= 500 {
 			return nil, lost(message)
 		}
