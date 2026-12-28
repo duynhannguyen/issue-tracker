@@ -5,6 +5,8 @@ import { demoEnabled } from "@/lib/demo";
 import { seedDemo } from "@/lib/demoSeed";
 import prisma from "@/prisma/client";
 
+export const maxDuration = 60;
+
 /** Vercel Cron calls this once a day with `Authorization: Bearer <CRON_SECRET>`. */
 export async function GET(req: Request) {
   if (!demoEnabled()) return new NextResponse(null, { status: 404 });

@@ -554,6 +554,18 @@ export async function seedDemo(
         );
       });
 
+      // Give Mai a few closed events so teammates show Bronze frames.
+      issues.slice(12, 16).forEach((issue, k) => {
+        demoChanges.push({
+          issueId: issue.id,
+          actorId: mai.id,
+          field: "STATUS",
+          oldValue: "OPEN",
+          newValue: "CLOSED",
+          createdAt: demoDay(k + 1, 8),
+        });
+      });
+
       await tx.issueChange.createMany({ data: demoChanges });
 
       // Extra comments by Demo across issues (Contributor + streak coverage).
@@ -575,18 +587,6 @@ export async function seedDemo(
           authorId: demo.id,
           body,
           createdAt: demoDay(k % 8, 7),
-        })),
-      });
-
-      // Give Mai a few closed HIGH/LOW events so teammates show Bronze frames.
-      await tx.issueChange.createMany({
-        data: issues.slice(12, 16).map((issue, k) => ({
-          issueId: issue.id,
-          actorId: mai.id,
-          field: "STATUS" as const,
-          oldValue: "OPEN",
-          newValue: "CLOSED",
-          createdAt: demoDay(k + 1, 8),
         })),
       });
 
