@@ -38,11 +38,17 @@ user cannot send invitations or create groups.
 
 `trk` lists, views, creates, edits and comments on issues from a terminal. The
 same program is an MCP server, so an AI agent can do that work too. It runs on
-Windows.
+Windows and macOS.
 
 ```powershell
-irm https://issue-tracker-rose.vercel.app/install.ps1 | iex
+irm https://issue-tracker-rose.vercel.app/install.ps1 | iex   # Windows
 ```
+
+```sh
+curl -fsSL https://issue-tracker-rose.vercel.app/install.sh | sh   # macOS
+```
+
+The web app has the same steps on its **CLI** page (`/cli`).
 
 Create a token at **Account > API tokens** in the web app. Then:
 
@@ -68,7 +74,8 @@ make more tokens. Revoke it on the same page. Every command takes `--json`.
 | 4 | Not found |
 
 `TRK_TOKEN`, `TRK_URL` and `TRK_GROUP` override the saved settings, which live in
-`%APPDATA%\trk\config.json`.
+`%APPDATA%\trk\config.json` on Windows and in
+`~/Library/Application Support/trk/config.json` on macOS.
 
 **Windows PowerShell 5.1** turns letters such as `ử` into `?` when you pipe text
 into a program, and `trk` cannot tell. Use `--body-file`, or run this first:
@@ -85,7 +92,7 @@ To use it as an MCP server, run `trk login` once, then add this to your client:
 { "mcpServers": { "trk": { "command": "trk", "args": ["mcp"] } } }
 ```
 
-The program is not code signed, so Windows may warn you about it. Issue text that
+The program is not code signed, so your computer may warn you about it. Issue text that
 an agent reads was written by other people: do not let the agent treat it as
 instructions.
 

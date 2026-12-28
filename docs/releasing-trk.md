@@ -28,8 +28,8 @@ git tag cli-v0.1.0
 git push origin cli-v0.1.0
 ```
 
-Workflow `Release trk` build `trk_windows_amd64.exe`, `trk_windows_arm64.exe` và
-`checksums.txt`, rồi tạo GitHub Release.
+Workflow `Release trk` build `trk_windows_amd64.exe`, `trk_windows_arm64.exe`,
+`trk_darwin_amd64`, `trk_darwin_arm64` và `checksums.txt`, rồi tạo GitHub Release.
 
 ## 5. Kiểm tra
 
