@@ -121,6 +121,9 @@ const AuthStatus = () => {
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end">
         <DropdownMenu.Label>{session?.user.email}</DropdownMenu.Label>
+        <DropdownMenu.Item asChild>
+          <Link href="/settings/tokens">API tokens</Link>
+        </DropdownMenu.Item>
         <DropdownMenu.Item onSelect={() => void handleSignOut()}>
           Log out
         </DropdownMenu.Item>
