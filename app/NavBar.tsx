@@ -58,7 +58,10 @@ const NavBar = () => {
 
 const NavLinks = () => {
   const currentPath = usePathname();
-  const links = [{ label: "Dashboard", href: "/dashboard/groups" }];
+  const links = [
+    { label: "Dashboard", href: "/dashboard/groups" },
+    { label: "CLI", href: "/cli" },
+  ];
   return (
     <ul className="flex space-x-6">
       {links.map(({ label, href }) => (
