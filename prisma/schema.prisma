@@ -259,6 +259,7 @@ model User {
   notifications     Notification[]
   pushSubscriptions PushSubscription[]
   attachments       Attachment[]
+  apiTokens         ApiToken[]
 
   @@map("users")
 }
@@ -353,4 +354,20 @@ model VerificationToken {
 
   @@unique([identifier, token])
   @@map("verification_tokens")
+}
+
+/// A personal access token. Only the hash of the token is kept.
+model ApiToken {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String    @db.VarChar(50)
+  tokenHash  String    @unique @db.VarChar(64)
+  preview    String    @db.VarChar(8)
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+  revokedAt  DateTime?
+
+  @@index([userId])
 }

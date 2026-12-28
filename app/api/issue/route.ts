@@ -56,4 +56,4 @@ export const POST = apiRoute(async (req) => {
   signal({ groupId: group.id, issueId: issue.id });
 
   return NextResponse.json({ issue }, { status: 201 });
-});
+}, { allowToken: true });

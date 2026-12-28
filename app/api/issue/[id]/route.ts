@@ -35,7 +35,7 @@ export const PATCH = apiRoute<Context>(async (req, { params }) => {
     }
   }
   return NextResponse.json({ issue: updated.issue });
-});
+}, { allowToken: true });
 
 export const DELETE = apiRoute<Context>(async (_req, { params }) => {
   const { issue, actor } = await requireIssue((await params).id);

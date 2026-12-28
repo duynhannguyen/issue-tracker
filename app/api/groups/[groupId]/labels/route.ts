@@ -19,7 +19,7 @@ export const GET = apiRoute<Context>(async (_req, { params }) => {
     select: labelSelect,
   });
   return NextResponse.json({ labels });
-});
+}, { allowToken: true });
 
 export const POST = apiRoute<Context>(async (req, { params }) => {
   const { group, actor } = await requireMembership((await params).groupId);

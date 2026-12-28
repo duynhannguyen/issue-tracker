@@ -2,6 +2,7 @@ import type { Group, Issue, User } from "@prisma/client";
 import { getServerSession } from "next-auth";
 import { after, NextRequest } from "next/server";
 import { vi } from "vitest";
+import { generateToken, hashToken } from "@/lib/apiTokens";
 import prisma from "@/prisma/client";
 
 export async function resetDb(): Promise<void> {
@@ -68,6 +69,25 @@ export function signInAs(user: User | null): void {
   );
 }
 
+/** Stores a token for the user and returns the raw text a client would send. */
+export async function createToken(
+  user: User,
+  overrides: { expiresAt?: Date; revokedAt?: Date } = {}
+): Promise<string> {
+  const raw = generateToken();
+  await prisma.apiToken.create({
+    data: {
+      userId: user.id,
+      name: "Test token",
+      tokenHash: hashToken(raw),
+      preview: raw.slice(0, 8),
+      expiresAt: new Date(Date.now() + 86_400_000),
+      ...overrides,
+    },
+  });
+  return raw;
+}
+
 /** Calls a route handler the way Next does and returns its status and JSON body. */
 export async function call(
   handler: Function,
@@ -76,17 +96,20 @@ export async function call(
     body,
     rawBody,
     query = "",
+    headers,
   }: {
     params?: Record<string, string>;
     body?: unknown;
     rawBody?: string;
     query?: string;
+    headers?: Record<string, string>;
   } = {}
 ): Promise<{ status: number; json: any }> {
   const payload = rawBody ?? (body === undefined ? undefined : JSON.stringify(body));
   const request = new NextRequest(`http://localhost/api/test${query}`, {
     method: "POST",
     body: payload,
+    headers,
   });
   const response: Response = await handler(request, {
     params: Promise.resolve(params),
