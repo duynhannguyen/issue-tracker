@@ -2,6 +2,7 @@ import { Flex } from "@radix-ui/themes";
 import type { Metadata } from "next";
 import { Panel } from "@/app/_components";
 import { guardPage, requireMembership } from "@/lib/access";
+import { getBadgeSummariesForUsers } from "@/lib/badges";
 import { listMembers } from "@/lib/groups";
 import { listPendingInvitations } from "@/lib/invitations";
 import { canLeaveGroup, canManageMembers } from "@/lib/permissions";
@@ -25,6 +26,9 @@ const MembersPage = async ({
   );
   const canManage = canManageMembers(actor);
   const members = await listMembers(group.id);
+  const badgeSummaries = await getBadgeSummariesForUsers(
+    members.map((m) => m.id)
+  );
   const invites = canManage ? await listPendingInvitations(group.id) : [];
 
   return (
@@ -34,6 +38,7 @@ const MembersPage = async ({
           groupId={group.id}
           members={members}
           canManage={canManage}
+          badgeSummaries={badgeSummaries}
         />
       </Panel>
 

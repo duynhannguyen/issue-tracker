@@ -15,6 +15,246 @@
   }
 }
 
+/* Achievement badges: card stays still, only the badge animates. */
+@keyframes badge-twinkle {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes badge-ray-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes badge-sheen-loop {
+  0% {
+    transform: translateX(-110px) skewX(-22deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.65;
+  }
+  38% {
+    transform: translateX(130px) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(130px) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes badge-aura-breathe {
+  0%, 100% {
+    opacity: 0.36;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 0.6;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes badge-pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.badge-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.badge-aura {
+  position: absolute;
+  inset: 0;
+  filter: blur(11px);
+  opacity: 0;
+  transform: translateY(0) scale(0.94);
+  transform-origin: center center;
+  transition:
+    opacity 460ms ease-out,
+    transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+  will-change: transform, opacity;
+  z-index: 0;
+}
+
+.group:hover .badge-aura-earned,
+.group:focus-visible .badge-aura-earned {
+  opacity: 0.56;
+  transform: translateY(-6px) scale(1.14) rotate(-3deg);
+}
+
+.badge-aura-showcase {
+  opacity: 0.46;
+  transform: scale(1.03);
+  filter: blur(14px);
+  animation: badge-aura-breathe 3.6s ease-in-out infinite;
+}
+
+.badge-art {
+  position: relative;
+  z-index: 1;
+  transform-origin: center center;
+  transition: transform 280ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+}
+
+.group:hover .badge-art-earned,
+.group:focus-visible .badge-art-earned {
+  transform: translateY(-6px) scale(1.1) rotate(-3deg);
+}
+
+.group:hover .badge-art-locked,
+.group:focus-visible .badge-art-locked {
+  transform: translateY(-2px) scale(1.04);
+}
+
+.badge-art-showcase {
+  animation: badge-pop-in 340ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.badge-sheen {
+  transform: translateX(-110px) skewX(-22deg);
+  opacity: 0;
+  transition:
+    transform 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms ease;
+  pointer-events: none;
+}
+
+.group:hover .badge-sheen,
+.group:focus-visible .badge-sheen {
+  transform: translateX(130px) skewX(-22deg);
+  opacity: 0.7;
+}
+
+.badge-sheen-showcase {
+  animation: badge-sheen-loop 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.badge-sparkle {
+  transform-box: fill-box;
+  transform-origin: center center;
+  animation: badge-twinkle 3.2s ease-in-out infinite;
+}
+
+.group:hover .badge-sparkle,
+.group:focus-visible .badge-sparkle {
+  animation-duration: 1.1s;
+}
+
+.badge-rays-spin {
+  transform-origin: 63px 53px;
+  animation: badge-ray-spin 22s linear infinite;
+}
+
+.badge-rays-spin-rosette {
+  transform-origin: 63px 48px;
+  animation: badge-ray-spin 22s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-art,
+  .badge-aura,
+  .badge-sheen {
+    transition: none;
+  }
+  .badge-art-showcase,
+  .badge-aura-showcase,
+  .badge-sheen-showcase,
+  .badge-sparkle,
+  .badge-rays-spin,
+  .badge-rays-spin-rosette,
+  .avatar-frame-legend-ring {
+    animation: none;
+  }
+  .group:hover .badge-art-earned,
+  .group:focus-visible .badge-art-earned,
+  .group:hover .badge-art-locked,
+  .group:focus-visible .badge-art-locked {
+    transform: none;
+  }
+  .group:hover .badge-aura-earned,
+  .group:focus-visible .badge-aura-earned {
+    transform: scale(1);
+  }
+}
+
+/* Avatar frame tiers driven by total unlocked badges. */
+@keyframes avatar-prism-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.avatar-frame {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.avatar-frame-bronze {
+  background: linear-gradient(135deg, #f3b685 0%, #c07b46 55%, #7c421a 100%);
+}
+
+.avatar-frame-silver {
+  background: linear-gradient(135deg, #f8fafc 0%, #94a3b8 55%, #475569 100%);
+  box-shadow: 0 0 8px rgba(148, 163, 184, 0.35);
+}
+
+.avatar-frame-amber {
+  background: linear-gradient(135deg, #fff089 0%, #ffb300 50%, #d97706 100%);
+  box-shadow: 0 0 10px rgba(255, 179, 0, 0.42);
+}
+
+.avatar-frame-legend-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: conic-gradient(#ffd43b, #ff6b6b, #9775fa, #38d9a9, #4dabf7, #ffd43b);
+  animation: avatar-prism-spin 6s linear infinite;
+  box-shadow: 0 0 12px rgba(255, 179, 0, 0.4);
+  pointer-events: none;
+}
+
+.avatar-frame-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  border-radius: 9999px;
+  padding: 1.5px;
+  background: var(--color-panel-solid);
+}
+
 /* EasyMDE brings its own light colors. In dark mode it uses the theme's. */
 .dark .EasyMDEContainer .CodeMirror {
   background: var(--color-surface);

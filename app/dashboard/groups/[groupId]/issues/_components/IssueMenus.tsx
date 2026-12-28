@@ -4,7 +4,8 @@ import type { Priority, Status } from "@prisma/client";
 import { ChevronDownIcon } from "@radix-ui/react-icons";
 import { Badge, DropdownMenu, Text } from "@radix-ui/themes";
 import type { SyntheticEvent } from "react";
-import { PriorityLabel, StatusIcon, UserAvatar } from "@/app/_components";
+import { PriorityLabel, StatusIcon } from "@/app/_components";
+import MemberBadgeAvatar from "@/app/_components/MemberBadgeAvatar";
 import type { MemberDto } from "@/lib/groups";
 import {
   PRIORITIES,
@@ -150,9 +151,15 @@ export const AssigneeMenu = ({
   onChange: (value: string) => void;
 }) => {
   const name = assignee && (assignee.name ?? assignee.email);
+  const canHover = (!canAssign || !members) && Boolean(assignedToUserId);
   const content = name ? (
     <>
-      <UserAvatar name={name} image={assignee.image} />
+      <MemberBadgeAvatar
+        userId={assignedToUserId}
+        name={name}
+        image={assignee.image}
+        hoverCard={canHover}
+      />
       <span className={`${maxNameWidthClass} truncate`}>{name}</span>
     </>
   ) : (
@@ -199,7 +206,11 @@ export const AssigneeMenu = ({
             return (
               <DropdownMenu.RadioItem key={member.id} value={member.id}>
                 <span className="flex items-center gap-2">
-                  <UserAvatar name={memberLabel} image={member.image} />
+                  <MemberBadgeAvatar
+                    userId={member.id}
+                    name={memberLabel}
+                    image={member.image}
+                  />
                   <span className="max-w-[12rem] truncate">{memberLabel}</span>
                 </span>
               </DropdownMenu.RadioItem>

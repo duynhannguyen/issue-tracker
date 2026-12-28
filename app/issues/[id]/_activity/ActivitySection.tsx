@@ -8,7 +8,8 @@ import {
 import axios from "axios";
 import { type ReactNode, useId, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { Skeleton, UserAvatar } from "@/app/_components";
+import { Skeleton } from "@/app/_components";
+import MemberBadgeAvatar from "@/app/_components/MemberBadgeAvatar";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { reread } from "@/app/helper/reread";
 import type {
@@ -363,7 +364,12 @@ const ActivitySection = ({
             {!activity.hasOlder && (
               <ActivityItem
                 marker={
-                  <UserAvatar name={createdBy.name} image={createdBy.image} />
+                  <MemberBadgeAvatar
+                    userId={createdBy.id}
+                    name={createdBy.name}
+                    image={createdBy.image}
+                    hoverCard
+                  />
                 }
                 name={createdBy.name}
                 text="created this issue"

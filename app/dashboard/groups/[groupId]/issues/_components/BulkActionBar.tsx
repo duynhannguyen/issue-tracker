@@ -11,8 +11,8 @@ import {
   ConfirmDialog,
   PriorityLabel,
   StatusIcon,
-  UserAvatar,
 } from "@/app/_components";
+import MemberBadgeAvatar from "@/app/_components/MemberBadgeAvatar";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import { MIN_DUE_DATE_YEAR, parseIsoDate } from "@/lib/dueDate";
 import type { MemberDto } from "@/lib/groups";
@@ -239,7 +239,11 @@ const BulkActionBar = ({
                 }
               >
                 <span className="flex items-center gap-2">
-                  <UserAvatar name={memberLabel} image={member.image} />
+                  <MemberBadgeAvatar
+                    userId={member.id}
+                    name={memberLabel}
+                    image={member.image}
+                  />
                   <span className="max-w-[12rem] truncate">{memberLabel}</span>
                 </span>
               </DropdownMenu.Item>
