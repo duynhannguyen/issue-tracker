@@ -41,3 +41,7 @@ next-env.d.ts
 /playwright-report
 
 .superpowers/
+
+# trk builds
+/cli/*.exe
+/cli/dist/
