@@ -1,6 +1,8 @@
 import { PrismaClient, type User } from "@prisma/client";
 import type { BrowserContext } from "@playwright/test";
 import { encode } from "next-auth/jwt";
+import { weekStartOf } from "../lib/week";
+import { weekSeenKey } from "../lib/weekSeen";
 
 /** The secret of the server under test. */
 export const authSecret = () =>
@@ -29,6 +31,11 @@ export async function signInAsTestUser(
     token: { sub: user.id, name: user.name, email: user.email },
     secret: authSecret(),
   });
+  // Keeps the weekly dialog out of the way.
+  await context.addInitScript(
+    ([key, week]) => localStorage.setItem(key, week),
+    [weekSeenKey(user.id), weekStartOf(new Date())],
+  );
   await context.addCookies([
     {
       name: "next-auth.session-token",
