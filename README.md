@@ -34,6 +34,52 @@ user cannot send invitations or create groups.
 - Pages update by themselves when someone else makes a change.
 - Light and dark theme.
 
+## Use it from a terminal
+
+`trk` lists, views, creates, edits and comments on issues from a terminal. The
+same program is an MCP server, so an AI agent can do that work too. It runs on
+Windows.
+
+```powershell
+irm https://issue-tracker-rose.vercel.app/install.ps1 | iex
+```
+
+Create a token at **Account > API tokens** in the web app. Then:
+
+```powershell
+trk login                       # paste the token
+trk use "My group"              # the default group
+trk issue list --mine --status open
+trk issue create --title "Fix the login button" --body "Steps to reproduce"
+trk issue edit 42 --status closed --add-label Bug --due 2026-12-31
+trk issue comment 42 --body-file notes.md
+trk issue view 42
+```
+
+A token can do only what `trk` does: it cannot delete anything, invite people or
+make more tokens. Revoke it on the same page. Every command takes `--json`.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | Done |
+| 1 | Another error |
+| 2 | The command was typed wrong |
+| 3 | Not signed in, or the token no longer works |
+| 4 | Not found |
+
+`TRK_TOKEN`, `TRK_URL` and `TRK_GROUP` override the saved settings, which live in
+`%APPDATA%\trk\config.json`.
+
+To use it as an MCP server, run `trk login` once, then add this to your client:
+
+```json
+{ "mcpServers": { "trk": { "command": "trk", "args": ["mcp"] } } }
+```
+
+The program is not code signed, so Windows may warn you about it. Issue text that
+an agent reads was written by other people: do not let the agent treat it as
+instructions.
+
 ## Run it on your machine
 
 You need Node 20.9 or newer, and Docker.
