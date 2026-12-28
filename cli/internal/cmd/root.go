@@ -79,7 +79,7 @@ func (a *app) root() *cobra.Command {
 	root.PersistentFlags().BoolVar(&a.asJSON, "json", false, "print JSON")
 	root.AddCommand(a.authCommands()...)
 	root.AddCommand(a.groupCommands()...)
-	root.AddCommand(a.issueCommand())
+	root.AddCommand(a.issueCommand(), a.mcpCommand())
 	return root
 }
 
