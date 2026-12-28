@@ -1,7 +1,7 @@
 "use client";
 import classNames from "classnames";
 import { useEffect, useRef } from "react";
-import { UserAvatar } from "@/app/_components";
+import MemberBadgeAvatar from "@/app/_components/MemberBadgeAvatar";
 import type { MemberDto } from "@/lib/groups";
 
 type Props = {
@@ -40,7 +40,11 @@ const MentionPopover = ({ members, activeIndex, onSelect }: Props) => {
               isActive ? "bg-[--accent-a3]" : "hover:bg-[--gray-a3]"
             )}
           >
-            <UserAvatar name={label} image={member.image} />
+            <MemberBadgeAvatar
+              userId={member.id}
+              name={label}
+              image={member.image}
+            />
             <span className="truncate">{label}</span>
           </button>
         );

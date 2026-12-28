@@ -1,6 +1,7 @@
 "use client";
 
 import { Skeleton, UserAvatar } from "@/app/_components";
+import { useUserBadgeSummary } from "@/app/_components/UserBadgeHoverCard";
 import { Button, Container, DropdownMenu, Flex } from "@radix-ui/themes";
 import classNames from "classnames";
 import { signIn, signOut, useSession } from "next-auth/react";
@@ -24,7 +25,7 @@ const NavBar = () => {
     >
       <Container>
         <Flex justify="between" align="center" minHeight="32px">
-          <Flex align="center" gap="5">
+          <Flex align="center" gap={{ initial: "3", sm: "5" }}>
             <Link
               href="/"
               aria-label="Issue Tracker"
@@ -35,7 +36,7 @@ const NavBar = () => {
             </Link>
             <NavLinks />
           </Flex>
-          <Flex align="center" gap="4">
+          <Flex align="center" gap={{ initial: "3", sm: "4" }}>
             <ThemeToggle />
             <NotificationMenu />
             <AuthStatus />
@@ -60,12 +61,15 @@ const NavLinks = () => {
   const currentPath = usePathname();
   const links = [
     { label: "Dashboard", href: "/dashboard/groups" },
-    { label: "CLI", href: "/cli" },
+    { label: "My week", href: "/dashboard/week" },
+    { label: "Badges", href: "/dashboard/badges" },
+    // trk installs on computers only, so a phone does not need the link.
+    { label: "CLI", href: "/cli", className: "hidden sm:block" },
   ];
   return (
-    <ul className="flex space-x-6">
-      {links.map(({ label, href }) => (
-        <li key={href}>
+    <ul className="flex space-x-3 whitespace-nowrap sm:space-x-6">
+      {links.map(({ label, href, className }) => (
+        <li key={href} className={className}>
           <Link
             aria-current={currentPath === href ? "page" : undefined}
             className={classNames(
@@ -86,6 +90,9 @@ const NavLinks = () => {
 
 const AuthStatus = () => {
   const { status, data: session } = useSession();
+  const { data: myBadges } = useUserBadgeSummary(
+    status === "authenticated" ? session?.user.id : undefined,
+  );
 
   useEffect(() => {
     void syncPushSubscriptionWithSession(status);
@@ -119,11 +126,18 @@ const AuthStatus = () => {
             name={session?.user.name}
             image={session?.user.image}
             size="2"
+            frameTier={myBadges?.tier.id}
           />
         </button>
       </DropdownMenu.Trigger>
       <DropdownMenu.Content align="end">
         <DropdownMenu.Label>{session?.user.email}</DropdownMenu.Label>
+        <DropdownMenu.Item asChild>
+          <Link href="/dashboard/badges">
+            Badges
+            {myBadges ? ` (${myBadges.unlockedCount}/${myBadges.totalCount})` : ""}
+          </Link>
+        </DropdownMenu.Item>
         <DropdownMenu.Item asChild>
           <Link href="/settings/tokens">API tokens</Link>
         </DropdownMenu.Item>

@@ -3,7 +3,10 @@ import { Button, Card, Flex, Text } from "@radix-ui/themes";
 import axios from "axios";
 import { useEffect, useRef } from "react";
 import toast from "react-hot-toast";
-import { ConfirmDialog, Markdown, TimeAgo, UserAvatar } from "@/app/_components";
+import { ConfirmDialog, Markdown, TimeAgo } from "@/app/_components";
+import BadgeMiniIcons from "@/app/_components/BadgeMiniIcons";
+import MemberBadgeAvatar from "@/app/_components/MemberBadgeAvatar";
+import { useUserBadgeSummary } from "@/app/_components/UserBadgeHoverCard";
 import type { ReplyItem } from "@/lib/activity";
 import AttachmentList from "../_attachments/AttachmentList";
 import CommentForm from "./CommentForm";
@@ -54,7 +57,8 @@ const CommentCard = ({
   // Set by a delete, for when the dialog closes.
   const focusAfterDelete = useRef<() => void>(null);
   const url = `/api/comments/${comment.id}`;
-  const { name, image } = comment.author;
+  const { id: authorId, name, image } = comment.author;
+  const { data: authorBadges } = useUserBadgeSummary(authorId);
   const deleteDescription =
     !isReply && replyCount > 0
       ? `This will also delete ${replyCount} ${replyCount === 1 ? "reply" : "replies"}. This can't be undone.`
@@ -91,11 +95,21 @@ const CommentCard = ({
       }
     >
       <Flex align="center" gap="2" wrap="wrap" mb="2">
-        <UserAvatar name={name} image={image} />
+        <MemberBadgeAvatar
+          userId={authorId}
+          name={name}
+          image={image}
+          hoverCard
+        />
         <Text size="2" color="gray" className="min-w-0 flex-1">
           <Text weight="medium" highContrast>
             {name}
-          </Text>{" "}
+          </Text>
+          {authorBadges && authorBadges.topBadges.length > 0 && (
+            <span className="ml-1.5 inline-flex align-middle">
+              <BadgeMiniIcons badges={authorBadges.topBadges} size={14} />
+            </span>
+          )}{" "}
           · <TimeAgo date={comment.createdAt} />
           {comment.edited && " · edited"}
         </Text>

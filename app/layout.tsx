@@ -5,6 +5,7 @@ import "./globals.css";
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import NavBar from "./NavBar";
+import WeekSummaryDialog from "./_components/WeekSummaryDialog";
 import { Container, Theme } from "@radix-ui/themes";
 import { ThemeProvider } from "next-themes";
 import AuthProvider from "./auth/Provider";
@@ -47,6 +48,7 @@ export default function RootLayout({
                   <main className="p-5">
                     <Container>{children}</Container>
                   </main>
+                  <WeekSummaryDialog />
                 </Theme>
               </ThemeProvider>
             </RealtimeProvider>
