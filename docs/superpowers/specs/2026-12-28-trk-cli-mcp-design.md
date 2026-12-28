@@ -175,8 +175,10 @@ protocol is written to stdout. Issue text is returned as data in result fields.
 
 - Server (vitest, existing test database): token create/list/revoke; expired, revoked
   and unknown tokens; **every route handler that did not opt in refuses a token** (one
-  test that walks `app/api`); membership checks with a token; new read routes.
+  test that walks `app/api`; `auth/[...nextauth]` and the cron routes are exempt by name); membership checks with a token; new read routes.
 - E2E (Playwright): create a token on the page, call the API with it, revoke it, get 401.
+  The demo user cannot create tokens, so this test signs in as a non-demo user with a
+  minted session cookie, as `scripts/dev-login.mjs` does.
 - Go: table tests against `httptest` for each command, name resolution, config rules,
   exit codes; an MCP test that lists and calls tools in memory.
 - Manual: build `trk.exe` and run it against the local app with a real token.
