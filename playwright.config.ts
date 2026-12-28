@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { defineConfig, devices } from "@playwright/test";
+import { authSecret } from "./e2e/session";
 import { resolveTestDatabase } from "./test/testDatabase.mts";
 
 for (const file of [".env.test.local", ".env"]) {
@@ -30,8 +31,7 @@ export default defineConfig({
       DATABASE_URL: database,
       DIRECT_URL: database,
       NEXTAUTH_URL: baseURL,
-      NEXTAUTH_SECRET:
-        process.env.NEXTAUTH_SECRET || "e2e-secret-of-at-least-32-letters-long",
+      NEXTAUTH_SECRET: authSecret(),
       GOOGLE_CLIENT_ID: "e2e",
       GOOGLE_CLIENT_SECRET: "e2e",
       DEMO_ENABLED: "true",

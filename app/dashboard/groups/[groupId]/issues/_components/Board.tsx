@@ -3,15 +3,14 @@
 import type { Priority, Status } from "@prisma/client";
 import { DragDropContext, Draggable, Droppable } from "@hello-pangea/dnd";
 import type { DropResult } from "@hello-pangea/dnd";
-import { Text } from "@radix-ui/themes";
-import { useQuery } from "@tanstack/react-query";
+import { Badge, Text } from "@radix-ui/themes";
 import axios from "axios";
 import classNames from "classnames";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useTransition } from "react";
 import toast from "react-hot-toast";
-import { StatusIcon } from "@/app/_components";
+import { DueDateBadge, LabelBadge, StatusIcon } from "@/app/_components";
 import { apiErrorMessage } from "@/app/helper/apiErrorMessage";
 import {
   assignIssue,
@@ -22,11 +21,18 @@ import {
   moveIssue,
 } from "@/lib/boardCards";
 import type { MemberDto } from "@/lib/groups";
+import { MAX_VISIBLE_CARD_LABELS } from "@/lib/issueLabelsConstants";
 import { type IssueListQuery, issueQueryString } from "@/lib/issueQuery";
 import { STATUS_COLORS, STATUS_LABELS, UNASSIGNED_VALUE } from "@/lib/labels";
 import { AssigneeMenu, PriorityMenu, StatusMenu } from "./IssueMenus";
 
-type Props = { columns: BoardColumn[]; query: IssueListQuery; groupId: number };
+type Props = {
+  columns: BoardColumn[];
+  query: IssueListQuery;
+  groupId: number;
+  members: MemberDto[];
+  todayIso: string;
+};
 
 type OptimisticAction =
   | { type: "move"; issueId: number; to: Status }
@@ -39,7 +45,7 @@ type OptimisticAction =
     };
 
 /** One column for each status. Cards can be dragged or updated inline. */
-const Board = ({ columns, query, groupId }: Props) => {
+const Board = ({ columns, query, members, todayIso }: Props) => {
   const router = useRouter();
   const [, startSaving] = useTransition();
   // The optimistic change while saving, then whatever the server says again.
@@ -60,13 +66,6 @@ const Board = ({ columns, query, groupId }: Props) => {
       );
     }
   );
-  const { data: members } = useQuery<MemberDto[]>({
-    queryKey: ["members", groupId],
-    queryFn: () =>
-      axios
-        .get(`/api/groups/${groupId}/members`)
-        .then((res) => res.data.members),
-  });
 
   const updateStatus = (issueId: number, from: Status, to: Status) => {
     if (to === from) return;
@@ -104,7 +103,7 @@ const Board = ({ columns, query, groupId }: Props) => {
     const userId = value === UNASSIGNED_VALUE ? null : value;
     if (userId === issue.assignedToUserId) return;
     const picked = userId
-      ? (members?.find((m) => m.id === userId) ?? null)
+      ? (members.find((m) => m.id === userId) ?? null)
       : null;
     const assignee = picked
       ? { name: picked.name, email: picked.email, image: picked.image }
@@ -173,6 +172,7 @@ const Board = ({ columns, query, groupId }: Props) => {
                       issue={issue}
                       index={index}
                       members={members}
+                      todayIso={todayIso}
                       onStatusChange={(to) =>
                         updateStatus(issue.id, issue.status, to)
                       }
@@ -224,62 +224,92 @@ const Card = ({
   issue,
   index,
   members,
+  todayIso,
   onStatusChange,
   onPriorityChange,
   onAssigneeChange,
 }: {
   issue: BoardIssue;
   index: number;
-  members?: MemberDto[];
+  members: MemberDto[];
+  todayIso: string;
   onStatusChange: (status: Status) => void;
   onPriorityChange: (priority: Priority) => void;
   onAssigneeChange: (value: string) => void;
-}) => (
-  <Draggable
-    draggableId={String(issue.id)}
-    index={index}
-    isDragDisabled={!issue.canMove}
-  >
-    {(provided, snapshot) => (
-      <li
-        ref={provided.innerRef}
-        {...provided.draggableProps}
-        {...provided.dragHandleProps}
-        className={classNames(
-          "space-y-2 rounded-lg border border-[--gray-6] bg-[--color-panel-solid] p-3",
-          snapshot.isDragging ? "shadow-lg" : "shadow-sm"
-        )}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <Link
-            href={`/issues/${issue.id}`}
-            className="min-w-0 font-medium [overflow-wrap:anywhere] hover:underline"
-          >
-            {issue.title}
-          </Link>
-          <StatusMenu
-            status={issue.status}
-            canEdit={issue.canMove}
-            onChange={onStatusChange}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <PriorityMenu
-            priority={issue.priority}
-            canEdit={issue.canMove}
-            onChange={onPriorityChange}
-          />
-          <AssigneeMenu
-            assignedToUserId={issue.assignedToUserId}
-            assignee={issue.assignee}
-            canAssign={issue.canAssign}
-            members={members}
-            onChange={onAssigneeChange}
-          />
-        </div>
-      </li>
-    )}
-  </Draggable>
-);
+}) => {
+  const visibleLabels = issue.labels.slice(0, MAX_VISIBLE_CARD_LABELS);
+  const hiddenLabels = issue.labels.slice(MAX_VISIBLE_CARD_LABELS);
+
+  return (
+    <Draggable
+      draggableId={String(issue.id)}
+      index={index}
+      isDragDisabled={!issue.canMove}
+    >
+      {(provided, snapshot) => (
+        <li
+          ref={provided.innerRef}
+          {...provided.draggableProps}
+          {...provided.dragHandleProps}
+          className={classNames(
+            "space-y-2 rounded-lg border border-[--gray-6] bg-[--color-panel-solid] p-3",
+            snapshot.isDragging ? "shadow-lg" : "shadow-sm"
+          )}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <Link
+              href={`/issues/${issue.id}`}
+              className="min-w-0 font-medium [overflow-wrap:anywhere] hover:underline"
+            >
+              {issue.title}
+            </Link>
+            <StatusMenu
+              status={issue.status}
+              canEdit={issue.canMove}
+              onChange={onStatusChange}
+            />
+          </div>
+          {(issue.labels.length > 0 || issue.dueDate) && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {visibleLabels.map((label) => (
+                <LabelBadge key={label.id} label={label} size="1" />
+              ))}
+              {hiddenLabels.length > 0 && (
+                <Badge
+                  variant="soft"
+                  color="gray"
+                  radius="full"
+                  size="1"
+                  title={hiddenLabels.map((label) => label.name).join(", ")}
+                >
+                  +{hiddenLabels.length}
+                </Badge>
+              )}
+              <DueDateBadge
+                dueDate={issue.dueDate}
+                status={issue.status}
+                todayIso={todayIso}
+              />
+            </div>
+          )}
+          <div className="flex items-center justify-between gap-2">
+            <PriorityMenu
+              priority={issue.priority}
+              canEdit={issue.canMove}
+              onChange={onPriorityChange}
+            />
+            <AssigneeMenu
+              assignedToUserId={issue.assignedToUserId}
+              assignee={issue.assignee}
+              canAssign={issue.canAssign}
+              members={members}
+              onChange={onAssigneeChange}
+            />
+          </div>
+        </li>
+      )}
+    </Draggable>
+  );
+};
 
 export default Board;

@@ -10,4 +10,4 @@ export const GET = apiRoute<Context>(async (req, { params }) => {
   return NextResponse.json(
     await listActivity({ issueId: issue.id, actor, limit })
   );
-});
+}, { allowToken: true });

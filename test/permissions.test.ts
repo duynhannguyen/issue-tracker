@@ -6,6 +6,7 @@ import {
   canEditComment,
   canEditIssue,
   canLeaveGroup,
+  canManageLabels,
   canManageMembers,
 } from "@/lib/permissions";
 
@@ -58,5 +59,10 @@ describe("group permissions", () => {
   it("lets members leave, but not the owner", () => {
     expect(canLeaveGroup({ userId: "me", role: "OWNER" })).toBe(false);
     expect(canLeaveGroup({ userId: "me", role: "MEMBER" })).toBe(true);
+  });
+
+  it("lets both owners and members manage labels", () => {
+    expect(canManageLabels({ userId: "me", role: "OWNER" })).toBe(true);
+    expect(canManageLabels({ userId: "me", role: "MEMBER" })).toBe(true);
   });
 });

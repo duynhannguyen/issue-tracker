@@ -1,5 +1,6 @@
 // The browser uses this file too, so it only imports types.
 import type { IssueField, Priority, Status } from "@prisma/client";
+import { formatCalendarDate } from "./dueDate";
 import type { NotificationDto } from "./notifications";
 
 export const STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
@@ -50,6 +51,10 @@ export function changeText({
       if (!newValue) return `unassigned ${oldValue}`;
       if (!oldValue) return `assigned this to ${newValue}`;
       return `changed the assignee from ${oldValue} to ${newValue}`;
+    case "DUE_DATE":
+      if (!newValue) return "removed the due date";
+      if (!oldValue) return `set due date to ${formatCalendarDate(newValue)}`;
+      return `changed due date from ${formatCalendarDate(oldValue)} to ${formatCalendarDate(newValue)}`;
   }
 }
 

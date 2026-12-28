@@ -1,7 +1,7 @@
 import withAuth from "next-auth/middleware";
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/issues/:path*"],
+  matcher: ["/dashboard/:path*", "/issues/:path*", "/settings/:path*"],
 };
 
 export default withAuth({

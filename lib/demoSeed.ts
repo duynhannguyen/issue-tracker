@@ -8,11 +8,67 @@ import {
   DEMO_GROUP_NAME,
   FAKE_EMAIL_DOMAIN,
 } from "./demo";
+import { addDaysIso, parseIsoDate, todayIsoUtc } from "./dueDate";
+import type { LabelColor } from "./issueLabelsConstants";
 import { formatMention } from "./mentions";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STATUSES = ["OPEN", "IN_PROGRESS", "CLOSED"] as const;
 const PRIORITIES = ["HIGH", "MEDIUM", "LOW"] as const;
+
+const DEMO_LABELS: readonly { name: string; color: LabelColor }[] = [
+  { name: "Bug", color: "red" },
+  { name: "Feature", color: "blue" },
+  { name: "UX", color: "purple" },
+  { name: "Performance", color: "orange" },
+  { name: "Security", color: "pink" },
+  { name: "Docs", color: "green" },
+];
+
+const DEMO_ISSUE_LABELS: readonly (readonly string[])[] = [
+  ["Bug", "UX"],
+  ["Feature", "UX"],
+  ["Feature"],
+  ["Bug", "Docs"],
+  ["Bug", "Security"],
+  ["Performance"],
+  ["Feature", "UX"],
+  ["Security"],
+  ["Bug"],
+  ["Feature", "UX"],
+  ["UX"],
+  ["Feature", "Security"],
+  ["UX"],
+  ["Bug", "UX"],
+  ["Docs"],
+  ["UX"],
+  ["Security"],
+  ["Bug", "UX"],
+  ["Docs", "Security"],
+  ["Bug", "UX"],
+  ["UX", "Security"],
+  ["Performance", "Feature"],
+  ["Performance"],
+  ["Bug"],
+  ["UX"],
+  ["UX", "Security"],
+  ["Docs", "UX"],
+  ["Performance", "Bug"],
+  ["Feature"],
+  ["Performance"],
+  ["Feature", "UX"],
+  ["Performance"],
+  ["Security"],
+  ["Feature", "UX"],
+  ["Bug"],
+  ["Docs", "UX"],
+];
+
+const DEMO_DUE_OFFSETS: readonly (number | null)[] = [
+  -2, 2, -7, 1, -1, -10, 0, 5, null, 7, null, -4,
+  3, -3, -12, null, 1, -5, 10, 4, null, 14, 2, -6,
+  -5, 6, null, -1, null, -9, 8, 12, -3, null, 0, null,
+];
 
 const TITLES = [
   "Login button does nothing on Safari",
@@ -185,27 +241,59 @@ export async function seedDemo(
 
       const daysAgo = (days: number) =>
         new Date(now.getTime() - days * DAY_MS);
+      const todayIso = todayIsoUtc(now);
 
       await tx.issue.createMany({
-        data: TITLES.map((title, i) => ({
-          title,
-          description:
-            i === 0
-              ? LONG_DESCRIPTION
-              : `Reported by the team. See the comments for details (${i + 1}).`,
-          groupId: group.id,
-          status: STATUSES[i % 3],
-          priority: PRIORITIES[Math.floor(i / 3) % 3],
-          authorId: people[(i + 1) % 3].id,
-          assignedToUserId:
-            i % 5 === 4 ? null : people[Math.floor(i / 2) % 3].id,
-          createdAt: daysAgo(14 - (i * 13) / TITLES.length),
-        })),
+        data: TITLES.map((title, i) => {
+          const dueOffset = DEMO_DUE_OFFSETS[i];
+          return {
+            title,
+            description:
+              i === 0
+                ? LONG_DESCRIPTION
+                : `Reported by the team. See the comments for details (${i + 1}).`,
+            groupId: group.id,
+            status: STATUSES[i % 3],
+            priority: PRIORITIES[Math.floor(i / 3) % 3],
+            authorId: people[(i + 1) % 3].id,
+            assignedToUserId:
+              i % 5 === 4 ? null : people[Math.floor(i / 2) % 3].id,
+            dueDate:
+              dueOffset === null || dueOffset === undefined
+                ? null
+                : parseIsoDate(addDaysIso(todayIso, dueOffset)),
+            createdAt: daysAgo(14 - (i * 13) / TITLES.length),
+          };
+        }),
       });
       const issues = await tx.issue.findMany({
         where: { groupId: group.id },
         orderBy: { id: "asc" },
       });
+
+      await tx.label.createMany({
+        data: DEMO_LABELS.map((label) => ({
+          groupId: group.id,
+          name: label.name,
+          color: label.color,
+        })),
+      });
+      const createdLabels = await tx.label.findMany({
+        where: { groupId: group.id },
+        select: { id: true, name: true },
+      });
+      const labelIdByName = new Map(
+        createdLabels.map((label) => [label.name, label.id])
+      );
+      const issueLabelRows = issues.flatMap((issue, i) =>
+        (DEMO_ISSUE_LABELS[i] ?? []).flatMap((name) => {
+          const labelId = labelIdByName.get(name);
+          return labelId === undefined ? [] : [{ issueId: issue.id, labelId }];
+        })
+      );
+      if (issueLabelRows.length > 0) {
+        await tx.issueLabel.createMany({ data: issueLabelRows });
+      }
 
       // Comments on every 4th issue, written by the two teammates.
       const commented = issues.filter((_, i) => i % 4 === 0);

@@ -4,8 +4,10 @@ import { notFound, redirect } from "next/navigation";
 import { NextRequest, NextResponse } from "next/server";
 import { cache } from "react";
 import { ZodError } from "zod";
+import { AsyncLocalStorage } from "node:async_hooks";
 import authOptions from "@/app/auth/authOptions";
 import prisma from "@/prisma/client";
+import { authenticateApiToken, type TokenAuth } from "./apiTokens";
 import { demoEnabled, isDemoUser } from "./demo";
 import { parseId } from "./id";
 import type { Actor } from "./permissions";
@@ -23,8 +25,16 @@ export class AccessError extends Error {
 
 export { parseId };
 
+// Set only while a handler runs for a request that came with an API token.
+const tokenRequest = new AsyncLocalStorage<TokenAuth>();
+
+/** The token behind this request, or null for a session request. */
+export function getTokenAuth(): TokenAuth | null {
+  return tokenRequest.getStore() ?? null;
+}
+
 /** Reads the user from the database, so a cookie can't outlive its account. */
-export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+const getSessionUser = cache(async (): Promise<CurrentUser | null> => {
   const session = await getServerSession(authOptions);
   if (!session?.user?.id) return null;
   const user = await prisma.user.findUnique({
@@ -35,6 +45,10 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (isDemoUser(user) && !demoEnabled()) return null;
   return user;
 });
+
+export async function getCurrentUser(): Promise<CurrentUser | null> {
+  return getTokenAuth()?.user ?? getSessionUser();
+}
 
 export async function requireUser(): Promise<CurrentUser> {
   const user = await getCurrentUser();
@@ -119,13 +133,31 @@ export async function requireAttachment(id: string): Promise<{
   return { ...(await requireMembership(issue.groupId)), issue, attachment };
 }
 
-/** Wraps a route handler so that every failure becomes `{ error }` with a status. */
+// Another bearer value is not ours, so such a request keeps using the session.
+const API_TOKEN_HEADER = /^bearer\s+(trk_.*)$/i;
+
+/**
+ * Wraps a route handler so that every failure becomes `{ error }` with a status.
+ * A handler refuses API tokens unless it sets `allowToken`.
+ */
 export function apiRoute<C>(
-  handler: (req: NextRequest, ctx: C) => Promise<Response>
+  handler: (req: NextRequest, ctx: C) => Promise<Response>,
+  { allowToken = false }: { allowToken?: boolean } = {}
 ): (req: NextRequest, ctx: C) => Promise<Response> {
+  const run = async (req: NextRequest, ctx: C) => {
+    const raw = req.headers.get("authorization")?.match(API_TOKEN_HEADER)?.[1];
+    if (!raw) return handler(req, ctx);
+    if (!allowToken) {
+      throw new AccessError(401, "API tokens can't be used here");
+    }
+    const auth = await authenticateApiToken(raw);
+    if (!auth) throw new AccessError(401, "Invalid or expired token");
+    return tokenRequest.run(auth, () => handler(req, ctx));
+  };
+
   return async (req, ctx) => {
     try {
-      return await handler(req, ctx);
+      return await run(req, ctx);
     } catch (error) {
       if (error instanceof AccessError) {
         return fail(error.status, error.message);

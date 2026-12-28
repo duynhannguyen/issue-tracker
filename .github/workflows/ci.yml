@@ -70,3 +70,21 @@ jobs:
           name: playwright-report
           path: playwright-report
           retention-days: 7
+
+  # The command line ships for Windows only, and its installer test needs it.
+  cli:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: cli/go.mod
+          cache-dependency-path: cli/go.sum
+
+      - run: go vet ./...
+        working-directory: cli
+
+      - run: go test ./...
+        working-directory: cli

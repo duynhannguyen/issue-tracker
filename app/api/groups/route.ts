@@ -10,7 +10,7 @@ import prisma from "@/prisma/client";
 export const GET = apiRoute(async () => {
   const user = await requireUser();
   return NextResponse.json({ groups: await listMyGroups(user.id) });
-});
+}, { allowToken: true });
 
 export const POST = apiRoute(async (req) => {
   const user = await requireUser();

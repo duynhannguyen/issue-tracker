@@ -1,6 +1,7 @@
 import dns from "node:dns";
 import https from "node:https";
 import net from "node:net";
+import type { Prisma } from "@prisma/client";
 import { after } from "next/server";
 import prisma from "@/prisma/client";
 import { FAKE_EMAIL_DOMAIN, isDemoUser } from "./demo";
@@ -16,6 +17,32 @@ import {
 import { sendPushRequest } from "./pushRequest";
 
 export type PushEvent = { commentId: number } | { changeId: number };
+
+export type PushJob = {
+  issueId: number;
+  recipientIds: string[];
+  events: PushEvent[];
+};
+
+const notificationPushInclude = {
+  issue: { select: { title: true } },
+  recipient: {
+    select: {
+      email: true,
+      pushSubscriptions: {
+        select: { id: true, endpoint: true, p256dh: true, auth: true },
+      },
+    },
+  },
+  comment: { select: { author: { select: { name: true } } } },
+  change: {
+    select: {
+      field: true,
+      newValue: true,
+      actor: { select: { name: true } },
+    },
+  },
+} as const;
 
 // Every IANA special-purpose range that is not public unicast. `BlockList` also
 // checks IPv4-mapped IPv6 addresses (`::ffff:7f00:1`) against the IPv4 ranges.
@@ -104,30 +131,130 @@ export function isPushEnabled(): boolean {
  * Schedules Web Push delivery after the response is sent. Only pushes for
  * assigned task, status change, and comment notifications.
  */
-export function sendPush({
-  issueId,
-  recipientIds,
-  events,
-}: {
-  issueId: number;
-  recipientIds: string[];
-  events: PushEvent[];
-}): void {
-  if (!isPushEnabled() || recipientIds.length === 0 || events.length === 0) {
+export function sendPush(job: PushJob): void {
+  if (!isPushEnabled() || job.recipientIds.length === 0 || job.events.length === 0) {
     return;
   }
-  after(() => deliverPush({ issueId, recipientIds, events }));
+  after(() => deliverPush(job));
+}
+
+/**
+ * Schedules batched Web Push delivery for multiple issues inside a single
+ * `after()` callback so bulk mutations do not exhaust the DB connection pool.
+ */
+export function sendBulkPush(jobs: PushJob[]): void {
+  if (!isPushEnabled()) return;
+  const activeJobs = jobs.filter(
+    (job) => job.recipientIds.length > 0 && job.events.length > 0
+  );
+  if (activeJobs.length === 0) return;
+  after(() => deliverBulkPush(activeJobs));
+}
+
+type NotificationPushRow = Prisma.NotificationGetPayload<{
+  include: typeof notificationPushInclude;
+}>;
+
+type AllowedEventRecipients = {
+  issueId: number;
+  recipients: Set<string>;
+};
+
+function recordAllowedEvent(
+  map: Map<number, AllowedEventRecipients>,
+  eventId: number,
+  issueId: number,
+  recipientIds: string[],
+  allRecipientIds: Set<string>
+): void {
+  let entry = map.get(eventId);
+  if (!entry) {
+    entry = { issueId, recipients: new Set<string>() };
+    map.set(eventId, entry);
+  }
+  for (const recipientId of recipientIds) {
+    entry.recipients.add(recipientId);
+    allRecipientIds.add(recipientId);
+  }
+}
+
+async function dispatchPushRows(
+  rows: NotificationPushRow[],
+  vapidDetails: NonNullable<ReturnType<typeof getVapidDetails>>
+): Promise<void> {
+  const eligibleRows = rows.filter(
+    (row) =>
+      !isDemoUser(row.recipient) &&
+      !row.recipient.email?.toLowerCase().endsWith(FAKE_EMAIL_DOMAIN) &&
+      row.recipient.pushSubscriptions.length > 0
+  );
+  if (eligibleRows.length === 0) return;
+
+  const dtos = await mapNotificationRows(eligibleRows);
+  const dtoById = new Map(dtos.map((dto) => [dto.id, dto]));
+
+  const jobs: { subId: string; task: Promise<unknown> }[] = [];
+  const expiredIds: string[] = [];
+
+  for (const row of eligibleRows) {
+    const dto = dtoById.get(row.id);
+    if (!dto) continue;
+
+    const payload = JSON.stringify({
+      title: PUSH_TITLE,
+      body: notificationText(dto),
+      url: `/issues/${row.issueId}`,
+    });
+
+    for (const sub of row.recipient.pushSubscriptions) {
+      if (!isSafePushEndpoint(sub.endpoint)) {
+        expiredIds.push(sub.id);
+        continue;
+      }
+      jobs.push({
+        subId: sub.id,
+        task: sendPushRequest(
+          {
+            endpoint: sub.endpoint,
+            keys: { p256dh: sub.p256dh, auth: sub.auth },
+          },
+          payload,
+          {
+            vapidDetails,
+            TTL: PUSH_TTL_SECONDS,
+            agent: safePushAgent,
+            timeoutMs: PUSH_REQUEST_TIMEOUT_MS,
+          }
+        ),
+      });
+    }
+  }
+
+  const results = await Promise.allSettled(jobs.map((job) => job.task));
+
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    if (result.status !== "rejected") continue;
+    const statusCode = (result.reason as { statusCode?: number })?.statusCode;
+    if (statusCode === 404 || statusCode === 410) {
+      expiredIds.push(jobs[i].subId);
+    } else {
+      console.error("Web push failed:", result.reason);
+    }
+  }
+
+  if (expiredIds.length > 0) {
+    await prisma.pushSubscription.deleteMany({
+      where: { id: { in: Array.from(new Set(expiredIds)) } },
+    });
+  }
 }
 
 export async function deliverPush({
   issueId,
   recipientIds,
   events,
-}: {
-  issueId: number;
-  recipientIds: string[];
-  events: PushEvent[];
-}): Promise<void> {
+}: PushJob): Promise<void> {
   const vapidDetails = getVapidDetails();
   if (!vapidDetails || recipientIds.length === 0 || events.length === 0) {
     return;
@@ -141,91 +268,98 @@ export async function deliverPush({
         readAt: null,
         OR: events,
       },
-      include: {
-        issue: { select: { title: true } },
-        recipient: {
-          select: {
-            email: true,
-            pushSubscriptions: {
-              select: { id: true, endpoint: true, p256dh: true, auth: true },
-            },
-          },
-        },
-        comment: { select: { author: { select: { name: true } } } },
-        change: {
-          select: {
-            field: true,
-            newValue: true,
-            actor: { select: { name: true } },
-          },
-        },
+      include: notificationPushInclude,
+    });
+    await dispatchPushRows(rows, vapidDetails);
+  } catch (error) {
+    console.error("Web push delivery failed:", error);
+  }
+}
+
+export async function deliverBulkPush(jobs: PushJob[]): Promise<void> {
+  const vapidDetails = getVapidDetails();
+  if (!vapidDetails || jobs.length === 0) return;
+
+  const allowedByChangeId = new Map<number, AllowedEventRecipients>();
+  const allowedByCommentId = new Map<number, AllowedEventRecipients>();
+  const allRecipientIds = new Set<string>();
+
+  for (const job of jobs) {
+    if (job.recipientIds.length === 0 || job.events.length === 0) continue;
+    for (const event of job.events) {
+      if ("changeId" in event) {
+        recordAllowedEvent(
+          allowedByChangeId,
+          event.changeId,
+          job.issueId,
+          job.recipientIds,
+          allRecipientIds
+        );
+      } else {
+        recordAllowedEvent(
+          allowedByCommentId,
+          event.commentId,
+          job.issueId,
+          job.recipientIds,
+          allRecipientIds
+        );
+      }
+    }
+  }
+
+  const changeIds = Array.from(allowedByChangeId.keys());
+  const commentIds = Array.from(allowedByCommentId.keys());
+  if (
+    allRecipientIds.size === 0 ||
+    (changeIds.length === 0 && commentIds.length === 0)
+  ) {
+    return;
+  }
+
+  const eventFilters: (
+    | { changeId: { in: number[] } }
+    | { commentId: { in: number[] } }
+  )[] = [];
+  if (changeIds.length > 0) eventFilters.push({ changeId: { in: changeIds } });
+  if (commentIds.length > 0) {
+    eventFilters.push({ commentId: { in: commentIds } });
+  }
+
+  try {
+    const rows = await prisma.notification.findMany({
+      where: {
+        recipientId: { in: Array.from(allRecipientIds) },
+        readAt: null,
+        ...(eventFilters.length === 1 ? eventFilters[0] : { OR: eventFilters }),
       },
+      include: notificationPushInclude,
     });
 
-    const eligibleRows = rows.filter(
-      (row) =>
-        !isDemoUser(row.recipient) &&
-        !row.recipient.email?.toLowerCase().endsWith(FAKE_EMAIL_DOMAIN) &&
-        row.recipient.pushSubscriptions.length > 0
-    );
-    const dtos = await mapNotificationRows(eligibleRows);
-    const dtoById = new Map(dtos.map((dto) => [dto.id, dto]));
-
-    const jobs: { subId: string; task: Promise<unknown> }[] = [];
-    const expiredIds: string[] = [];
-
-    for (const row of eligibleRows) {
-      const dto = dtoById.get(row.id);
-      if (!dto) continue;
-
-      const payload = JSON.stringify({
-        title: PUSH_TITLE,
-        body: notificationText(dto),
-        url: `/issues/${row.issueId}`,
-      });
-
-      for (const sub of row.recipient.pushSubscriptions) {
-        if (!isSafePushEndpoint(sub.endpoint)) {
-          expiredIds.push(sub.id);
-          continue;
+    const matchedRows = rows.filter((row) => {
+      if (row.changeId !== null) {
+        const entry = allowedByChangeId.get(row.changeId);
+        if (
+          entry &&
+          entry.issueId === row.issueId &&
+          entry.recipients.has(row.recipientId)
+        ) {
+          return true;
         }
-        jobs.push({
-          subId: sub.id,
-          task: sendPushRequest(
-            {
-              endpoint: sub.endpoint,
-              keys: { p256dh: sub.p256dh, auth: sub.auth },
-            },
-            payload,
-            {
-              vapidDetails,
-              TTL: PUSH_TTL_SECONDS,
-              agent: safePushAgent,
-              timeoutMs: PUSH_REQUEST_TIMEOUT_MS,
-            }
-          ),
-        });
       }
-    }
-
-    const results = await Promise.allSettled(jobs.map((job) => job.task));
-
-    for (let i = 0; i < results.length; i++) {
-      const result = results[i];
-      if (result.status !== "rejected") continue;
-      const statusCode = (result.reason as { statusCode?: number })?.statusCode;
-      if (statusCode === 404 || statusCode === 410) {
-        expiredIds.push(jobs[i].subId);
-      } else {
-        console.error("Web push failed:", result.reason);
+      if (row.commentId !== null) {
+        const entry = allowedByCommentId.get(row.commentId);
+        if (
+          entry &&
+          entry.issueId === row.issueId &&
+          entry.recipients.has(row.recipientId)
+        ) {
+          return true;
+        }
       }
-    }
+      return false;
+    });
 
-    if (expiredIds.length > 0) {
-      await prisma.pushSubscription.deleteMany({
-        where: { id: { in: Array.from(new Set(expiredIds)) } },
-      });
-    }
+    await dispatchPushRows(matchedRows, vapidDetails);
   } catch (error) {
     console.error("Web push delivery failed:", error);
   }

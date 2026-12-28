@@ -46,6 +46,11 @@ export function canReactToComment(_actor: Actor): boolean {
   return true;
 }
 
+/** Any group member can create, rename, recolor and delete group labels. */
+export function canManageLabels(_actor: Actor): boolean {
+  return true;
+}
+
 export function canDeleteAttachment(
   actor: Actor,
   attachment: { uploaderId: string; scope: "ISSUE" | "COMMENT" },

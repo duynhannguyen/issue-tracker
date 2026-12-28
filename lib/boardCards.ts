@@ -1,5 +1,6 @@
 // The browser uses this file too, so it only imports types.
 import type { Priority, Status } from "@prisma/client";
+import type { LabelDto } from "./issueLabelsConstants";
 import { PRIORITIES } from "./labels";
 
 /** The most cards a column shows. The column header has the true total. */
@@ -20,6 +21,8 @@ export type BoardIssue = {
     email: string | null;
     image: string | null;
   } | null;
+  dueDate: string | null;
+  labels: LabelDto[];
 };
 
 export type BoardColumn = {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   clampPage,
+  hasActiveFilters,
   type IssueListQuery,
   issueQueryString,
   parseIssueQuery,
@@ -8,6 +9,10 @@ import {
 
 const defaults: IssueListQuery = {
   status: undefined,
+  priority: undefined,
+  assignee: undefined,
+  label: undefined,
+  due: undefined,
   orderBy: "createdAt",
   dir: "desc",
   page: 1,
@@ -92,4 +97,100 @@ it("clampPage stays between the first and the last page", () => {
   expect([clampPage(5, 11), clampPage(2, 10), clampPage(1, 0)]).toEqual([
     2, 1, 1,
   ]);
+});
+
+describe("advanced filters and due-date sorting", () => {
+  it("parses priority, assignee, label, due, and orderBy=dueDate", () => {
+    expect(
+      parseIssueQuery({
+        priority: "HIGH",
+        assignee: "me",
+        label: "12",
+        due: "overdue",
+        orderBy: "dueDate",
+        dir: "asc",
+      })
+    ).toEqual({
+      ...defaults,
+      priority: "HIGH",
+      assignee: "me",
+      label: 12,
+      due: "overdue",
+      orderBy: "dueDate",
+      dir: "asc",
+    });
+    expect(parseIssueQuery({ assignee: "unassigned" }).assignee).toBe(
+      "unassigned"
+    );
+    expect(parseIssueQuery({ assignee: "  user_123  " }).assignee).toBe(
+      "user_123"
+    );
+    expect(parseIssueQuery({ due: "soon" }).due).toBe("soon");
+    expect(parseIssueQuery({ due: "none" }).due).toBe("none");
+  });
+
+  it.each([
+    [{ priority: "URGENT" }],
+    [{ priority: ["HIGH", "LOW"] }],
+    [{ assignee: "" }],
+    [{ assignee: "   " }],
+    [{ assignee: "\u0000" }],
+    [{ assignee: "user\u0000id" }],
+    [{ assignee: ["me", "unassigned"] }],
+    [{ label: "0" }],
+    [{ label: "-1" }],
+    [{ label: "2abc" }],
+    [{ label: "99999999999999999999" }],
+    [{ label: ["1", "2"] }],
+    [{ due: "later" }],
+    [{ due: ["overdue", "soon"] }],
+  ])("ignores unrecognized or invalid filter values for %j", (raw) => {
+    expect(parseIssueQuery(raw)).toEqual(defaults);
+  });
+
+  it("round-trips and clears advanced filters and due-date sorting", () => {
+    const full: IssueListQuery = {
+      ...defaults,
+      status: "OPEN",
+      priority: "HIGH",
+      assignee: "me",
+      label: 7,
+      due: "soon",
+      orderBy: "dueDate",
+      dir: "asc",
+    };
+    const qs = issueQueryString(full, {});
+    expect(qs).toBe(
+      "?status=OPEN&priority=HIGH&assignee=me&label=7&due=soon&orderBy=dueDate&dir=asc"
+    );
+    const parsed = parseIssueQuery(
+      Object.fromEntries(new URLSearchParams(qs.slice(1)))
+    );
+    expect(parsed).toEqual(full);
+    expect(
+      issueQueryString(full, {
+        status: undefined,
+        priority: undefined,
+        assignee: undefined,
+        label: undefined,
+        due: undefined,
+        orderBy: "createdAt",
+        dir: "desc",
+      })
+    ).toBe("");
+    expect(issueQueryString(defaults, { orderBy: "dueDate" })).toBe(
+      "?orderBy=dueDate&dir=desc"
+    );
+  });
+
+  it("hasActiveFilters ignores defaults and status-only, and detects any other filter", () => {
+    expect(hasActiveFilters(defaults)).toBe(false);
+    expect(hasActiveFilters({ status: "OPEN" })).toBe(false);
+    expect(hasActiveFilters({ q: "bug" })).toBe(true);
+    expect(hasActiveFilters({ priority: "LOW" })).toBe(true);
+    expect(hasActiveFilters({ assignee: "me" })).toBe(true);
+    expect(hasActiveFilters({ label: 1 })).toBe(true);
+    expect(hasActiveFilters({ due: "none" })).toBe(true);
+    expect(hasActiveFilters({ status: "CLOSED", due: "overdue" })).toBe(true);
+  });
 });
