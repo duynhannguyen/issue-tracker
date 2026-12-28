@@ -5,6 +5,7 @@ import {
   enqueueStorageDeletes,
   scheduleStorageDelete,
 } from "@/lib/attachments";
+import { readIssue } from "@/lib/issueRead";
 import { lockIssue, updateIssue } from "@/lib/issues";
 import { canDeleteIssue } from "@/lib/permissions";
 import { sendPush } from "@/lib/push";
@@ -12,6 +13,16 @@ import { signal } from "@/lib/realtime";
 import prisma from "@/prisma/client";
 
 type Context = { params: Promise<{ id: string }> };
+
+export const GET = apiRoute<Context>(
+  async (_req, { params }) => {
+    const { issue } = await requireIssue((await params).id);
+    const found = await readIssue(issue.id);
+    if (!found) throw new AccessError(404, "Not found");
+    return NextResponse.json({ issue: found });
+  },
+  { allowToken: true }
+);
 
 export const PATCH = apiRoute<Context>(async (req, { params }) => {
   const { issue, actor } = await requireIssue((await params).id);

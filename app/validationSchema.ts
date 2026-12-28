@@ -8,13 +8,23 @@ import {
   MAX_FILE_SIZE_LABEL,
 } from "@/lib/attachmentsConstants";
 import { MAX_BULK_ISSUES } from "@/lib/bulkConstants";
-import { parseIsoDate } from "@/lib/dueDate";
-import { MAX_ID } from "@/lib/id";
+import { DUE_FILTERS, parseIsoDate } from "@/lib/dueDate";
+import { MAX_ID, parseId } from "@/lib/id";
+import {
+  DEFAULT_ISSUE_LIMIT,
+  MAX_ISSUE_LIMIT,
+  MAX_ISSUE_PAGE,
+} from "@/lib/issueApiConstants";
 import {
   LABEL_COLORS,
   MAX_LABEL_NAME_LENGTH,
   MAX_LABELS_PER_ISSUE,
 } from "@/lib/issueLabelsConstants";
+import {
+  DIRECTIONS,
+  MAX_SEARCH_LENGTH,
+  SORT_FIELDS,
+} from "@/lib/issueQuery";
 import { PRIORITIES, STATUSES } from "@/lib/labels";
 import {
   isSafePushEndpoint,
@@ -201,3 +211,37 @@ export const bulkIssueSchema = z.object({
     z.object({ type: z.literal("delete") }),
   ]),
 });
+
+/** A whole number from 1 to `max`, written as text in the URL. */
+const queryNumber = (label: string, max: number) =>
+  z.string().transform((value, ctx) => {
+    const number = parseId(value);
+    if (number && number <= max) return number;
+    ctx.addIssue({ code: "custom", message: `Invalid ${label}` });
+    return z.NEVER;
+  });
+
+// Strict, so that a filter with a typo is refused instead of dropped.
+export const issueApiQuerySchema = z
+  .object({
+    groupId: queryNumber("groupId", MAX_ID),
+    status: status.optional(),
+    priority: priority.optional(),
+    assignee: text("Assignee", 255).optional(),
+    label: queryNumber("label", MAX_ID).optional(),
+    due: z
+      .enum(DUE_FILTERS, {
+        errorMap: () => ({ message: "Due must be overdue, soon or none" }),
+      })
+      .optional(),
+    q: text("Search", MAX_SEARCH_LENGTH).optional(),
+    orderBy: z.enum(SORT_FIELDS).default("createdAt"),
+    dir: z.enum(DIRECTIONS).default("desc"),
+    page: queryNumber("page", MAX_ISSUE_PAGE).default("1"),
+    limit: queryNumber("limit", MAX_ISSUE_LIMIT).default(
+      String(DEFAULT_ISSUE_LIMIT)
+    ),
+  })
+  .strict();
+
+export type IssueApiQuery = z.infer<typeof issueApiQuerySchema>;

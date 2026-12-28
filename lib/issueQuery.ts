@@ -14,14 +14,14 @@ import { PRIORITIES, STATUSES, UNASSIGNED_VALUE } from "./labels";
 export const PAGE_SIZE = 10;
 export const MAX_SEARCH_LENGTH = 100;
 
-const SORT_FIELDS = [
+export const SORT_FIELDS = [
   "title",
   "priority",
   "status",
   "dueDate",
   "createdAt",
 ] as const;
-const DIRECTIONS = ["asc", "desc"] as const;
+export const DIRECTIONS = ["asc", "desc"] as const;
 
 export type SortField = (typeof SORT_FIELDS)[number];
 

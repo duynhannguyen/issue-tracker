@@ -11,6 +11,8 @@ const OPEN = [
   "GET /api/groups",
   "GET /api/groups/[groupId]/labels",
   "GET /api/groups/[groupId]/members",
+  "GET /api/issue",
+  "GET /api/issue/[id]",
   "GET /api/issue/[id]/activity",
   "GET /api/me",
   "PATCH /api/issue/[id]",
