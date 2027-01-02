@@ -17,6 +17,7 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 export const metadata: Metadata = {
   title: "Issue Tracker",
   description: "Report, assign and discuss issues with your group",
+  openGraph: { type: "website", siteName: "Issue Tracker" },
 };
 
 export default function RootLayout({
